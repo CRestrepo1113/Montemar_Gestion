@@ -76,7 +76,11 @@ export class CloudinaryMediaStorageAdapter implements MediaStorageAdapter {
         })
       : getCloudinaryConfig();
 
-    const resolvedFetch = options.fetchImpl ?? globalThis.fetch;
+    const resolvedFetch =
+      options.fetchImpl ??
+      (typeof globalThis.fetch === "function"
+        ? globalThis.fetch.bind(globalThis)
+        : undefined);
     if (typeof resolvedFetch !== "function") {
       throw new MediaUploadError(
         "No hay una implementación de fetch disponible para subir imágenes.",
@@ -115,7 +119,8 @@ export class CloudinaryMediaStorageAdapter implements MediaStorageAdapter {
 
     let response: Response;
     try {
-      response = await this.fetchImpl(this.getUploadEndpoint(), {
+      const fetchFn = this.fetchImpl;
+      response = await fetchFn(this.getUploadEndpoint(), {
         method: "POST",
         body: formData,
         signal: options.signal,
