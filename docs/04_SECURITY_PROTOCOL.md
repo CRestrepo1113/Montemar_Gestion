@@ -1,53 +1,94 @@
 # 04 — Protocolo de Seguridad y Privacidad: Montemar_Gestion
 
 * **Cliente:** Montemar Parfums
-* **Estándar Base:** OWASP ASVS (Nivel 1 / Nivel 2 para datos sensibles) + NIST SSDF (SP 800-218 / 218A)
+* **Estándar Base:** OWASP ASVS (Nivel 1 general / Nivel 2 para segregación financiera y autorización) + NIST SSDF (SP 800-218 / 218A)
 * **Última actualización:** 2026-12-02
 
-> **Principio Rector:** Toda regla de autorización debe cumplirse en el servidor (API/Guards/RLS) o en reglas nativas de BD (`firestore.rules`). Ocultar elementos en la interfaz gráfica **NO** es seguridad.
+> **Principio Rector:** Toda regla de autorización y aislamiento financiero se aplica en **`firestore.rules`** a nivel de base de datos. Ocultar precios o botones en la interfaz gráfica **NO** es seguridad.
 
 ---
 
-## 1. Matriz de Permisos y Protección de Datos (RBAC)
+## 1. Matriz de Permisos y Protección de Datos (RBAC en `firestore.rules`)
 
-| Recurso / Tabla / Colección | Público (Sin login) | Usuario Estándar | Staff / Operador | Admin / Dueño | Datos Sensibles / Reglas |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| `public_catalog` *(ejemplo)* | Lectura | Lectura | Lectura | CRUD | **PROHIBIDO** incluir precios internos o costos |
-| `users` / `profiles` | ❌ | Solo propio doc (campos no privilegiados) | Lectura limitada | CRUD | Bloquear auto-edición de `role`, `status`, `permissions` |
-| `finanzas` / `costos` | ❌ | ❌ | ❌ | CRUD | Segregación estricta solo Admin/Dueño |
-| <!-- Recurso adicional --> | ❌ | <!-- Permiso --> | <!-- Permiso --> | CRUD | <!-- Regla --> |
+| Colección Firestore | Público (Sin login) | `branch_manager` (Activo, `branchId = X`) | `admin` (Activo) | Reglas Críticas y Datos Sensibles |
+| :--- | :---: | :---: | :---: | :--- |
+| `settings_public` | Lectura | Lectura | CRUD | Configuración pública de marca/WhatsApp. Cero datos internos. |
+| `catalog_public` | Lectura (solo `isPublished == true`) | Lectura | CRUD | **PROHIBIDO** almacenar `precio1Usd` o stock. `imageUrl` validada contra dominio Cloudinary autorizado. |
+| `users/{uid}` | ❌ | Lectura solo de su propio doc (`uid == auth.uid`) | CRUD | **PROHIBIDO** crear o editar `role`, `branchId` o `active` por el propio usuario. |
+| `branches/{branchId}` | ❌ | Lectura solo de su propia sucursal (`branchId == X`) | CRUD | Aislamiento entre puntos de venta. |
+| `inventory_items` | ❌ | Lectura | CRUD | Datos maestros operativos (`REF`, nombre, categoría, unidad). **Sin precios**. |
+| `inventory_costs` | ❌ | **❌ DENEGADO** | CRUD | **Financiera crítica (`PRECIO 1` USD).** Jamás accesible por PDV ni público. |
+| `bodega_movements` | ❌ | **❌ DENEGADO** | Lectura + Creación | Bitácora inmutable de Bodega (sin borrado ni edición). |
+| `invoices` | ❌ | **❌ DENEGADO** | CRUD controlado | **Financiera crítica (precios unitarios, subtotales y totales USD).** Facturas `ANULADA` inmutables. |
+| `branch_shipments/{id}` | ❌ | Lectura solo si `branchId == X` · Update solo `ENVIADA → RECIBIDA` | CRUD controlado | **Sin campos monetarios.** En update de PDV, `items`, `branchId`, `consecutivo` y `sentAt` deben permanecer inalterados. |
+| `branches/{X}/stock` | ❌ | Lectura + Write solo en su `branchId == X` (validando `quantity >= 0`) | CRUD | Aislamiento total por sucursal; prohíbe cantidades negativas o `NaN`. |
+| `branches/{X}/movements` | ❌ | Lectura + Creación solo en su `branchId == X` | Lectura + Creación | Bitácora de auditoría append-only (no se permite borrar ni editar movimientos). |
+| `counters/invoices` | ❌ | **❌ DENEGADO** | Lectura + Update (`+1` monotónico) | Impide decrementar o reiniciar consecutivos `FAC-XXXX`. |
 
 ---
 
 ## 2. Reglas Anti-Escalamiento de Privilegios
 
-1. **Registro seguro:** Todo registro público crea el usuario con el rol de menor privilegio y/o estado `pendiente`, verificado en servidor o `firestore.rules`.
-2. **Campos inmutables por el propio usuario:** Prohibido permitir que un usuario modifique por API/SDK sus propios campos de autorización (`rol`, `estado_acceso`, `assigned_branches`, `saldo`, `plan`).
-3. **Higiene de caché local:** Al cerrar sesión o detectar revocación de permisos, purgar inmediatamente `localStorage`, `sessionStorage` e `IndexedDB`.
+1. **Sin auto-registro privilegiado:** No existe pantalla de registro público. Todas las cuentas `branch_manager` son creadas exclusivamente por un `admin` autenticado. Si una cuenta de Auth existe sin documento activo en `users/{uid}` (`active == true`), las reglas deniegan el 100% del acceso interno.
+2. **Inmutabilidad de rol y sucursal:** Ningún usuario (incluido un `branch_manager`) puede ejecutar `create`, `update` o `delete` sobre su propio documento en `users/{uid}`. La gestión de `role`, `branchId` y `active` corresponde exclusivamente a `admin`, y un `admin` no puede desactivarse ni eliminarse a sí mismo accidentalmente si es el último administrador activo.
+3. **Integridad de confirmación en `branch_shipments`:** Las reglas de Firestore verifican explícitamente que al confirmar recepción un `branch_manager`:
+   * `resource.data.branchId == userBranchId()`
+   * `resource.data.status == 'ENVIADA'` y `request.resource.data.status == 'RECIBIDA'`
+   * Los campos `consecutivo`, `branchId`, `items`, `sentAt` son estrictamente idénticos (`diff().affectedKeys().hasOnly(['status', 'receivedAt', 'receivedByUid', 'receivedNotes'])`).
+4. **Higiene de caché local:** Al cerrar sesión, expirar el token o detectar `active == false`, la aplicación purga inmediatamente memoria en React, `localStorage`, `sessionStorage` e `IndexedDB` para impedir que queden rastros de costos o inventarios en equipos compartidos.
 
 ---
 
-## 3. Secretos, Entornos y Cadena de Suministro
+## 3. Seguridad de Almacenamiento Multimedia (Cloudinary Free)
 
-* **Cero secretos en el repositorio:** Todas las claves viven en `.env.local` (ignorado) o en GitHub Secrets / Secret Manager.
-* **Validación de dependencias (Anti-Slopsquatting):** Antes de añadir un paquete nuevo sugerido por IA, confirmar nombre exacto, repositorio oficial y descargas legítimas en npm/PyPI. Ejecutar `npm audit` o `pip-audit` en CI.
-* **Escaneo de secretos:** Gitleaks habilitado en GitHub Actions para impedir commits accidentales de credenciales.
+Dado que el despliegue inicial utiliza **Cloudinary Free** sin servidor backend (`Unsigned Upload Preset`), se aplican 4 capas de defensa obligatorias:
+
+1. **Cero secretos en frontend:** Jamás incluir `CLOUDINARY_API_SECRET` en código ni en `.env`. El cliente usa únicamente `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` y `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET`.
+2. **Endurecimiento del Upload Preset en consola de Cloudinary:**
+   * Carpeta destino fija y separada por entorno (`montemar/staging/` y `montemar/prod/`).
+   * Formatos permitidos restringidos únicamente a `webp` y `png`.
+   * Tamaño máximo de archivo: **`1 MB`** (las imágenes llegan ya comprimidas a `800×800` WebP de `~50–90 KB`).
+   * `Overwrite`: **`false`** (impide sobrescribir fotos existentes de producción).
+   * Nombres aleatorios únicos (no predecibles).
+3. **Lista blanca de URLs en `firestore.rules`:** Al escribir `imageUrl` en `catalog_public` o `inventory_items`, las reglas verifican que `imageUrl == ''` o que cumpla el patrón exacto `^https://res\.cloudinary\.com/<cloud_name>/image/upload/.*`. Esto impide inyección de URLs arbitrarias, `javascript:` o trackers externos.
+4. **Rotación y portabilidad:** El preset puede rotarse en segundos desde Cloudinary sin redeploy mayor; `MediaStorageAdapter` permite migrar a Firebase Cloud Storage o uploads firmados sin cambios en UI.
 
 ---
 
-## 4. Validación de Entradas y Sanitización de Salidas
+## 4. Secretos, Entornos y Cadena de Suministro
 
-* **Validación de esquemas:** Validar todas las entradas del usuario y webhooks en el límite del sistema (Zod en TypeScript / Pydantic en Python). Validar montos, porcentajes y cantidades como números finitos no negativos.
-* **Prevención de Inyecciones:** Consultas parametrizadas (ORM / prepared statements), cero concatenación SQL, evitar `dangerouslySetInnerHTML` o sanitizar con DOMPurify.
-* **Exportaciones Excel / CSV seguras:** Toda celda de texto exportada debe pasar por sanitización contra *Formula Injection* (prefijar con `'` si inicia con `=`, `+`, `-`, `@`, `\t` o `\r`).
+* **Cero secretos en Git:** `.env.local` y `.env*.local` ignorados en `.gitignore`. Solo `.env.example` (con placeholders vacíos) se versiona. Si falta una variable requerida de Firebase o Cloudinary, la app falla de forma segura y clara — **nunca** utiliza credenciales de respaldo ni proyectos de otros clientes.
+* **Validación de dependencias (Anti-Slopsquatting):**
+  * Se reemplaza `xlsx@0.18.5` (vulnerabilidades CVE conocidas de Prototype Pollution y ReDoS) por **`exceljs`** para toda lectura y escritura Excel.
+  * Antes de instalar cualquier paquete nuevo, confirmar existencia oficial en npm, descargas reales y licencia compatible. Ejecutar `npm audit` en CI.
+* **Escaneo de secretos:** Gitleaks habilitado en GitHub Actions (`.github/workflows/ci-web.yml`) y verificación pre-commit.
 
 ---
 
-## 5. Checklist de Auditoría Pre-Staging (Gate 5)
+## 5. Validación de Entradas, Sanitización y Cabeceras HTTP
 
-* [ ] Ninguna regla abierta (`allow read, write: if true` o endpoints sin guard de autenticación).
-* [ ] Pruebas automatizadas confirman que un rol no autorizado recibe `403 Forbidden` / `PERMISSION_DENIED` al intentar leer datos financieros o ajenos.
+* **Validación con `Zod` en cada límite:**
+  * Cantidades: números finitos `> 0` (para entradas/despachos) o `>= 0` (para conteos físicos); rechazar `NaN`, `Infinity` y negativos.
+  * Montos USD: números finitos `>= 0`, redondeo determinista a 2 decimales (`Math.round(val * 100) / 100`).
+  * Importación Excel: límite de archivo `10 MB`, máximo `5,000` filas, `trim()` en `REF`, rechazo de celdas malformadas.
+* **Prevención XSS:** Cero uso de `dangerouslySetInnerHTML`. Los nombres de productos, observaciones y enlaces de WhatsApp se renderizan como texto escapado por React y parámetros codificados con `encodeURIComponent`.
+* **Exportaciones Excel seguras (Anti-Formula Injection):** Toda celda textual exportada a `.xlsx` que comience por `=`, `+`, `-`, `@`, `\t` o `\r` se antepone automáticamente con `'` mediante helper centralizado y probado unitariamente (`sanitizeSpreadsheetCell`).
+* **Cabeceras de seguridad en `firebase.json` (Hosting):**
+  * `X-Content-Type-Options: nosniff`
+  * `X-Frame-Options: DENY`
+  * `Referrer-Policy: strict-origin-when-cross-origin`
+  * `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+  * `Content-Security-Policy` restringiendo `img-src` a `'self'`, `data:`, `blob:` y `https://res.cloudinary.com`.
+
+---
+
+## 6. Checklist de Auditoría Pre-Staging (Gate 5)
+
+* [ ] Ninguna regla abierta (`allow read, write: if true`) en `firestore.rules`.
+* [ ] Suite `@firebase/rules-unit-testing` en verde demostrando `PERMISSION_DENIED` cuando `branch_manager` o `public` intentan leer `inventory_costs`, `invoices`, `bodega_movements`, `counters` u otra sucursal, o cuando intentan auto-promoverse a `admin`.
+* [ ] Verificado que el payload de red del panel PDV y del catálogo público contiene **cero** referencias a `precio1Usd`, `unitPriceUsd` o `totalUsd`.
 * [ ] Sin credenciales hardcodeadas ni archivos `.env` rastreados por Git (`git ls-files | findstr .env`).
-* [ ] `npm audit` / `pip-audit` sin vulnerabilidades Críticas ni Altas sin mitigar.
-* [ ] Headers de seguridad / CORS restringidos a los dominios autorizados de Staging y Producción.
-* [ ] Exportaciones y formularios validados contra entradas maliciosas y casos borde.
+* [ ] Preset de Cloudinary verificado con restricciones de carpeta, formato (`webp`/`png`), peso (`<= 1 MB`) y `overwrite: false`.
+* [ ] `npm audit` sin vulnerabilidades Críticas ni Altas sin mitigar; ausencia total de `xlsx@0.18.5`.
+* [ ] Pruebas unitarias confirman sanitización de fórmulas (`=CMD|...`, `+1+1`, `@SUM`) en exportaciones `.xlsx`.
+* [ ] Cabeceras de seguridad activas en `firebase.json` y verificadas en Staging.

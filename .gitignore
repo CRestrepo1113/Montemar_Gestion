@@ -62,3 +62,7 @@ desktop.ini
 !.vscode/extensions.json
 !.vscode/settings.json
 .idea/
+
+# Insumos pesados o datos financieros sensibles del cliente (permanecen solo en local)
+Referencias/03_Datos_y_Plantillas/*.pdf
+Referencias/03_Datos_y_Plantillas/*.xlsx
