@@ -23,7 +23,7 @@
 ### Hito 2 — Inventario Maestro de Bodega e Importador `Inventario.xlsx`
 * [x] `T2.1` Implementar esquemas `Zod`, helpers puros de conversión `g / kg`, redondeo determinista USD (2 decimales) y normalización de `REF` + pruebas unitarias (`QA-02`).
 * [x] `T2.2` Implementar importador `exceljs` compatible directo con `Inventario.xlsx` (4 columnas) y plantilla extendida (género, capacidad `ml`, familia olfativa, descripción de aroma y notas olfativas), con vista previa de validación y detección/resolución de `REF` duplicados (`LZ-579`, `LZ-303`, `LZ-565`) + pruebas unitarias (`QA-03`).
-* [ ] `T2.3` Construir módulo Admin de Inventario Bodega (4 líneas, buscador/filtros, alta/edición individual, entradas de stock a Bodega y modal de carga masiva con vista previa).
+* [x] `T2.3` Construir módulo Admin de Inventario Bodega (4 líneas, buscador/filtros, alta/edición individual, entradas de stock a Bodega y modal de carga masiva con vista previa).
 
 ### Hito 3 — Facturas Internas (Despachos), Recepción en PDV y Exportaciones
 * [ ] `T3.1` Implementar servicios transaccionales ACID (`saveDraftInvoice`, `emitInvoice` con consecutivo `FAC-XXXX`, `confirmShipmentReceipt`, `cancelInvoice` con reversión y `recordBranchOutflowOrCount`) + pruebas unitarias/emulador (`QA-04`, `QA-05`).
