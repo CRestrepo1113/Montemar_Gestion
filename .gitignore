@@ -1,0 +1,64 @@
+# ==============================================================================
+# .gitignore Estándar — Protocolo SDLC Pro
+# ==============================================================================
+
+# Secretos y variables de entorno (NUNCA versionar)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*serviceAccount*.json
+*firebase-adminsdk*.json
+credentials.json
+secrets.yaml
+env_vars.yaml
+
+# Dependencias
+node_modules/
+.pnp
+.pnp.js
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Compilación y salidas
+dist/
+build/
+out/
+.next/
+.nuxt/
+.svelte-kit/
+coverage/
+*.tsbuildinfo
+
+# Firebase / Cloud / Emuladores
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+pubsub-debug.log*
+emulator-data/
+
+# Bases de datos locales y temporales
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.tmp
+*.log
+
+# Sistema Operativo y Editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/

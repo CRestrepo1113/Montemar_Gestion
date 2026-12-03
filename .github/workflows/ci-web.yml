@@ -1,0 +1,107 @@
+name: CI Web & Security
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Escaneo de Secretos (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ejecutar Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  quality-and-build:
+    name: Typecheck, Lint, Tests, Build y Auditoría
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # Ajustar a 'frontend' si el package.json vive en un subdirectorio
+        working-directory: .
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Verificar existencia de package.json e instalar dependencias
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          else
+            echo "Aún no existe package.json (Fase 3 pendiente)."
+            exit 0
+          fi
+
+      - name: Verificación de tipos (TypeScript)
+        run: |
+          if [ -f tsconfig.json ]; then
+            npx tsc --noEmit
+          fi
+
+      - name: Linter
+        run: |
+          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+            npm run lint
+          fi
+
+      - name: Pruebas unitarias
+        run: |
+          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            npm test -- --ci || npm test
+          fi
+
+      - name: Compilación (Build)
+        run: |
+          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm run build
+          fi
+
+      - name: Auditoría de dependencias (npm audit)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm audit --audit-level=high
+          fi
+
+# ==============================================================================
+# OPCIONAL — Descomentar en Fase 3 si usas Golden Path A (Firebase Hosting)
+# Crea automáticamente un Preview Channel de Staging en cada Pull Request.
+# Requiere configurar FIREBASE_SERVICE_ACCOUNT_STAGING en GitHub Secrets.
+# ==============================================================================
+#  firebase-preview:
+#    name: Deploy Preview Channel (Staging PR)
+#    if: github.event_name == 'pull_request'
+#    needs: [secret-scan, quality-and-build]
+#    runs-on: ubuntu-latest
+#    steps:
+#      - uses: actions/checkout@v4
+#      - uses: actions/setup-node@v4
+#        with:
+#          node-version: "22"
+#          cache: "npm"
+#      - run: npm ci && npm run build
+#      - uses: FirebaseExtended/action-hosting-deploy@v0
+#        with:
+#          repoToken: ${{ secrets.GITHUB_TOKEN }}
+#          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+#          projectId: TU_FIREBASE_PROJECT_ID_STAGING
