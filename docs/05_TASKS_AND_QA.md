@@ -15,8 +15,8 @@
 * [x] `T0.3` Configurar `.github/workflows/ci-web.yml` (typecheck, lint, Vitest, build estático, Gitleaks y `npm audit`) y validar primer PR en verde.
 
 ### Hito 1 — Seguridad BD, Autenticación y Sucursales
-* [ ] `T1.1` Implementar `firestore.rules` con segregación física de colecciones financieras (`inventory_costs`, `invoices`), aislamiento de sucursales (`branch_shipments`, `branches/{id}/stock`), reglas anti-escalamiento y lista blanca de URLs de Cloudinary.
-* [ ] `T1.2` Escribir y ejecutar pruebas automatizadas `@firebase/rules-unit-testing` contra Emulador cubriendo denegación financiera para PDV/público y anti-escalamiento (`QA-01`).
+* [x] `T1.1` Implementar `firestore.rules` con segregación física de colecciones financieras (`inventory_costs`, `invoices`), aislamiento de sucursales (`branch_shipments`, `branches/{id}/stock`), reglas anti-escalamiento y lista blanca de URLs de Cloudinary.
+* [x] `T1.2` Escribir y ejecutar pruebas automatizadas `@firebase/rules-unit-testing` contra Emulador cubriendo denegación financiera para PDV/público y anti-escalamiento (`QA-01`).
 * [ ] `T1.3` Implementar `AuthContext`, pantalla de acceso sobria, guardia de rutas por rol (`admin` / `branch_manager`) y purga completa de cachés locales al cerrar sesión.
 * [ ] `T1.4` Implementar gestión de Puntos de Venta (`branches`) y creación de usuarios `branch_manager` mediante instancia secundaria aislada de Firebase Auth.
 
@@ -50,7 +50,7 @@
 
 | ID | Módulo / Regla | Escenario de Prueba (Entrada → Proceso) | Resultado Esperado | Tipo | Estado |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `QA-01` | Seguridad RBAC (`RN-01`) | `branch_manager` y `public` intentan leer `inventory_costs`, `invoices`, otra sucursal o auto-editar su `role` | `PERMISSION_DENIED` en Firestore Emulator; cero datos financieros expuestos | Reglas BD | `[ ]` |
+| `QA-01` | Seguridad RBAC (`RN-01`) | `branch_manager` y `public` intentan leer `inventory_costs`, `invoices`, otra sucursal o auto-editar su `role` | `PERMISSION_DENIED` en Firestore Emulator; cero datos financieros expuestos | Reglas BD | `[x]` |
 | `QA-02` | Conversión Esencias (`RN-02`) | Esencia a `\$34.50/kg` despachada en `250 g` (`0.25 kg`) y `333 g` | Subtotales deterministas `\$8.63` y `\$11.49`; stock almacenado exactamente en gramos enteros | Unit (Vitest) | `[ ]` |
 | `QA-03` | Importador `Inventario.xlsx` (`RN-07`) | Subida del Excel real (666 filas) con espacios finales y 3 `REF` duplicados (`LZ-579`, `LZ-303`, `LZ-565`) | Clasifica 313 esencias y 353 envases/insumos, recorta espacios, alerta los 3 duplicados y rechaza precios inválidos | Unit (Vitest) | `[ ]` |
 | `QA-04` | Integridad de Despacho (`RN-03`, `RN-04`) | Emisión de factura (`Borrador → Enviada`) con stock suficiente y con stock insuficiente en Bodega | Con stock: consecutivo `FAC-XXXX` único, descuenta Bodega y crea `branch_shipments` sin precios. Sin stock: aborta sin alterar BD | Emulador / Unit | `[ ]` |
