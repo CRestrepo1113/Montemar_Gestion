@@ -252,6 +252,25 @@ export async function listPublishedCatalogItems(): Promise<CatalogPublicItem[]> 
     });
 }
 
+export interface PublicCatalogBundle {
+  items: CatalogPublicItem[];
+  settings: PublicBrandSettings;
+}
+
+/**
+ * Carga el catálogo digital público leyendo exclusivamente colecciones públicas
+ * (`catalog_public` publicado + `settings_public/brand`), sin requerir login ni
+ * tocar colecciones internas o financieras (`RN-01`).
+ */
+export async function loadPublicCatalogBundle(): Promise<PublicCatalogBundle> {
+  const [items, settings] = await Promise.all([
+    listPublishedCatalogItems(),
+    getPublicBrandSettings(),
+  ]);
+
+  return { items, settings };
+}
+
 /**
  * Actualiza atómicamente el perfil editorial, foto WebP, precio público desacoplado (RN-06)
  * y visibilidad de un producto tanto en `inventory_items/{itemId}` como en `catalog_public/{itemId}`.
