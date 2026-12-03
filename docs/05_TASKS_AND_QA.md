@@ -21,8 +21,8 @@
 * [x] `T1.4` Implementar gestión de Puntos de Venta (`branches`) y creación de usuarios `branch_manager` mediante instancia secundaria aislada de Firebase Auth.
 
 ### Hito 2 — Inventario Maestro de Bodega e Importador `Inventario.xlsx`
-* [ ] `T2.1` Implementar esquemas `Zod`, helpers puros de conversión `g / kg`, redondeo determinista USD (2 decimales) y normalización de `REF` + pruebas unitarias (`QA-02`).
-* [ ] `T2.2` Implementar importador `exceljs` compatible directo con `Inventario.xlsx` (4 columnas) y plantilla extendida (género, capacidad `ml`, familia olfativa, descripción de aroma y notas olfativas), con vista previa de validación y detección/resolución de `REF` duplicados (`LZ-579`, `LZ-303`, `LZ-565`) + pruebas unitarias (`QA-03`).
+* [x] `T2.1` Implementar esquemas `Zod`, helpers puros de conversión `g / kg`, redondeo determinista USD (2 decimales) y normalización de `REF` + pruebas unitarias (`QA-02`).
+* [x] `T2.2` Implementar importador `exceljs` compatible directo con `Inventario.xlsx` (4 columnas) y plantilla extendida (género, capacidad `ml`, familia olfativa, descripción de aroma y notas olfativas), con vista previa de validación y detección/resolución de `REF` duplicados (`LZ-579`, `LZ-303`, `LZ-565`) + pruebas unitarias (`QA-03`).
 * [ ] `T2.3` Construir módulo Admin de Inventario Bodega (4 líneas, buscador/filtros, alta/edición individual, entradas de stock a Bodega y modal de carga masiva con vista previa).
 
 ### Hito 3 — Facturas Internas (Despachos), Recepción en PDV y Exportaciones
@@ -51,8 +51,8 @@
 | ID | Módulo / Regla | Escenario de Prueba (Entrada → Proceso) | Resultado Esperado | Tipo | Estado |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | `QA-01` | Seguridad RBAC (`RN-01`) | `branch_manager` y `public` intentan leer `inventory_costs`, `invoices`, otra sucursal o auto-editar su `role` | `PERMISSION_DENIED` en Firestore Emulator; cero datos financieros expuestos | Reglas BD | `[x]` |
-| `QA-02` | Conversión Esencias (`RN-02`) | Esencia a `\$34.50/kg` despachada en `250 g` (`0.25 kg`) y `333 g` | Subtotales deterministas `\$8.63` y `\$11.49`; stock almacenado exactamente en gramos enteros | Unit (Vitest) | `[ ]` |
-| `QA-03` | Importador `Inventario.xlsx` (`RN-07`) | Subida del Excel real (666 filas) con espacios finales y 3 `REF` duplicados (`LZ-579`, `LZ-303`, `LZ-565`) | Clasifica 313 esencias y 353 envases/insumos, recorta espacios, alerta los 3 duplicados y rechaza precios inválidos | Unit (Vitest) | `[ ]` |
+| `QA-02` | Conversión Esencias (`RN-02`) | Esencia a `\$34.50/kg` despachada en `250 g` (`0.25 kg`) y `333 g` | Subtotales deterministas `\$8.63` y `\$11.49`; stock almacenado exactamente en gramos enteros | Unit (Vitest) | `[x]` |
+| `QA-03` | Importador `Inventario.xlsx` (`RN-07`) | Subida del Excel real (666 filas) con espacios finales y 3 `REF` duplicados (`LZ-579`, `LZ-303`, `LZ-565`) | Clasifica 313 esencias y 353 envases/insumos, recorta espacios, alerta los 3 duplicados y rechaza precios inválidos | Unit (Vitest) | `[x]` |
 | `QA-04` | Integridad de Despacho (`RN-03`, `RN-04`) | Emisión de factura (`Borrador → Enviada`) con stock suficiente y con stock insuficiente en Bodega | Con stock: consecutivo `FAC-XXXX` único, descuenta Bodega y crea `branch_shipments` sin precios. Sin stock: aborta sin alterar BD | Emulador / Unit | `[ ]` |
 | `QA-05` | Recepción y Anulación (`RN-05`) | PDV confirma `Enviada → Recibida` (e intenta doble confirmación); Admin anula `Enviada` y `Recibida` | Recepción suma una sola vez; doble confirmación rechazada; anulación revierte stock y deja consecutivo inmutable | Emulador / Unit | `[ ]` |
 | `QA-06` | Sanitización Excel (`RN-09`) | Nombre de producto o nota inicia con `=CMD\|'calc'`, `+1+1`, `-2`, `@SUM(A1)` | `sanitizeSpreadsheetCell` antepone `'` en todas las celdas de texto del `.xlsx` generado | Unit (Vitest) | `[ ]` |
