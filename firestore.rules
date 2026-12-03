@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Regla base fail-closed (Hito 0).
+    // La matriz RBAC completa y la segregación financiera se implementan en T1.1.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
