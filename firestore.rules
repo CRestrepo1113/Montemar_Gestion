@@ -1,9 +1,360 @@
 rules_version = '2';
 
+// Montemar_Gestion — Firestore Security Rules (RBAC + Aislamiento Financiero)
+// Fuente de verdad: docs/04_SECURITY_PROTOCOL.md y docs/02_ARCHITECTURE.md
+// Principio rector: fail-closed por defecto; toda autorización y segregación
+// financiera se exige a nivel de base de datos, nunca solo en UI.
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Regla base fail-closed (Hito 0).
-    // La matriz RBAC completa y la segregación financiera se implementan en T1.1.
+
+    // =========================================================================
+    // Helpers de Autenticación y RBAC
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userData() {
+      return get(userDocPath()).data;
+    }
+
+    function isActiveUser() {
+      return userExists() && userData().active == true;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userData().role == 'admin';
+    }
+
+    function isBranchManager() {
+      return isActiveUser()
+        && userData().role == 'branch_manager'
+        && userData().branchId is string
+        && userData().branchId.size() > 0;
+    }
+
+    function userBranchId() {
+      return userData().branchId;
+    }
+
+    function isOwnBranch(branchId) {
+      return isBranchManager() && userBranchId() == branchId;
+    }
+
+    // =========================================================================
+    // Helpers de Integridad de Datos y Seguridad
+    // =========================================================================
+
+    // En IEEE-754 (CEL / Firestore Rules v2), cualquier comparación de rango con
+    // NaN o ±Infinity devuelve false sin depender de funciones math no soportadas.
+    function isFiniteNumber(val) {
+      return (val is int)
+        || (val is float && val >= -1000000000000.0 && val <= 1000000000000.0);
+    }
+
+    function isNonNegativeNumber(val) {
+      return isFiniteNumber(val) && val >= 0;
+    }
+
+    // Campos estrictamente prohibidos fuera de colecciones financieras (Solo Admin).
+    function hasForbiddenFinancialFields(data) {
+      return data.keys().hasAny([
+        'precio1Usd',
+        'precio1UsdPerKg',
+        'precio1UsdPerUnit',
+        'unitPriceUsd',
+        'lineTotalUsd',
+        'totalUsd',
+        'costUsd'
+      ]);
+    }
+
+    // Lista blanca de URLs multimedia (Cloudinary Free).
+    // Nota: en despliegue de Producción puede anclarse el <cloud_name> exacto.
+    function isValidCloudinaryUrl(url) {
+      return url is string && (
+        url == ''
+        || (
+          url.matches('^https://res\\.cloudinary\\.com/[a-zA-Z0-9_-]+/image/upload/[^\\s]+$')
+          && !url.matches('.*\\.\\..*')
+        )
+      );
+    }
+
+    function isValidUserPayload(data) {
+      return data.role in ['admin', 'branch_manager']
+        && data.active is bool
+        && data.email is string
+        && data.email.size() > 0
+        && (
+          (data.role == 'branch_manager' && data.branchId is string && data.branchId.size() > 0)
+          || (data.role == 'admin' && (!('branchId' in data) || data.branchId == null))
+        );
+    }
+
+    function isValidBranchShipmentConfirm(newData, oldData) {
+      return oldData.status == 'ENVIADA'
+        && newData.status == 'RECIBIDA'
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status',
+          'receivedAt',
+          'receivedByUid',
+          'receivedNotes'
+        ])
+        && newData.receivedByUid == request.auth.uid
+        && (!('receivedNotes' in newData) || newData.receivedNotes == null || newData.receivedNotes is string)
+        && newData.branchId == oldData.branchId
+        && newData.consecutivo == oldData.consecutivo
+        && newData.items == oldData.items
+        && newData.sentAt == oldData.sentAt
+        && !hasForbiddenFinancialFields(newData);
+    }
+
+    function isValidBranchShipmentCancel(newData, oldData) {
+      return oldData.status in ['ENVIADA', 'RECIBIDA']
+        && newData.status == 'ANULADA'
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status',
+          'cancelledAt',
+          'cancelReason'
+        ])
+        && newData.branchId == oldData.branchId
+        && newData.consecutivo == oldData.consecutivo
+        && newData.items == oldData.items
+        && newData.sentAt == oldData.sentAt
+        && !hasForbiddenFinancialFields(newData);
+    }
+
+    // =========================================================================
+    // 1. Colecciones Públicas (Catálogo Digital sin login)
+    // =========================================================================
+
+    match /settings_public/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && !hasForbiddenFinancialFields(request.resource.data)
+        && !('stockBodega' in request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /catalog_public/{itemId} {
+      // Público solo lee ítems publicados; roles internos activos pueden leer todos.
+      allow read: if resource.data.isPublished == true || isAdmin() || isBranchManager();
+      allow create, update: if isAdmin()
+        && request.resource.data.isPublished is bool
+        && !hasForbiddenFinancialFields(request.resource.data)
+        && !('stockBodega' in request.resource.data)
+        && (!('imageUrl' in request.resource.data) || isValidCloudinaryUrl(request.resource.data.imageUrl))
+        && (
+          !('publicPriceUsd' in request.resource.data)
+          || request.resource.data.publicPriceUsd == null
+          || isNonNegativeNumber(request.resource.data.publicPriceUsd)
+        );
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 2. Identidad y Sucursales (Anti-Escalamiento)
+    // =========================================================================
+
+    match /users/{uid} {
+      // Un usuario activo solo puede leer su propio documento; jamás listar otros.
+      allow get: if isAdmin() || (isActiveUser() && request.auth.uid == uid);
+      allow list: if isAdmin();
+
+      // Prohibido auto-registro o auto-edición de rol/branchId/active por no-admin.
+      allow create: if isAdmin() && isValidUserPayload(request.resource.data);
+
+      // Un admin no puede auto-degradarse ni auto-desactivarse.
+      allow update: if isAdmin()
+        && isValidUserPayload(request.resource.data)
+        && (
+          request.auth.uid != uid
+          || (request.resource.data.role == 'admin' && request.resource.data.active == true)
+        );
+
+      // Un admin no puede eliminarse a sí mismo.
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    match /branches/{branchId} {
+      allow read: if isAdmin() || isOwnBranch(branchId);
+      allow create, update: if isAdmin()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.active is bool
+        && !hasForbiddenFinancialFields(request.resource.data);
+      allow delete: if isAdmin();
+
+      // Subcolección aislada: Stock por Sucursal (sin precios, cantidad >= 0).
+      match /stock/{itemId} {
+        allow read: if isAdmin() || isOwnBranch(branchId);
+        allow create, update: if (isAdmin() || isOwnBranch(branchId))
+          && isNonNegativeNumber(request.resource.data.quantity)
+          && (!('minStock' in request.resource.data) || isNonNegativeNumber(request.resource.data.minStock))
+          && !hasForbiddenFinancialFields(request.resource.data);
+        allow delete: if isAdmin();
+      }
+
+      // Subcolección aislada: Bitácora append-only de movimientos de Sucursal.
+      match /movements/{movId} {
+        allow read: if isAdmin() || isOwnBranch(branchId);
+        allow create: if (isAdmin() || isOwnBranch(branchId))
+          && request.resource.data.createdByUid == request.auth.uid
+          && isFiniteNumber(request.resource.data.deltaQty)
+          && request.resource.data.type in [
+            'RECEIPT',
+            'OUTFLOW',
+            'COUNT_ADJUST',
+            'RETURN_OUT',
+            'ANULACION_OUT'
+          ]
+          && !hasForbiddenFinancialFields(request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // 3. Inventario Operativo de Bodega y Envíos a Sucursal (Sin Precios)
+    // =========================================================================
+
+    match /inventory_items/{itemId} {
+      allow read: if isAdmin() || isBranchManager();
+      allow create, update: if isAdmin()
+        && !hasForbiddenFinancialFields(request.resource.data)
+        && isNonNegativeNumber(request.resource.data.stockBodega)
+        && (!('minStockBodega' in request.resource.data) || isNonNegativeNumber(request.resource.data.minStockBodega))
+        && request.resource.data.unitType in ['GRAM', 'UNIT']
+        && (!('imageUrl' in request.resource.data) || isValidCloudinaryUrl(request.resource.data.imageUrl));
+      allow delete: if isAdmin();
+    }
+
+    match /branch_shipments/{shipmentId} {
+      allow read: if isAdmin()
+        || (isBranchManager() && resource.data.branchId == userBranchId());
+
+      allow create: if isAdmin()
+        && request.resource.data.status == 'ENVIADA'
+        && request.resource.data.branchId is string
+        && request.resource.data.branchId.size() > 0
+        && !hasForbiddenFinancialFields(request.resource.data);
+
+      allow update: if (
+          isBranchManager()
+          && resource.data.branchId == userBranchId()
+          && isValidBranchShipmentConfirm(request.resource.data, resource.data)
+        )
+        || (
+          isAdmin()
+          && resource.data.status != 'ANULADA'
+          && (
+            isValidBranchShipmentConfirm(request.resource.data, resource.data)
+            || isValidBranchShipmentCancel(request.resource.data, resource.data)
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 4. Colecciones Financieras y Auditoría Interna (SOLO ADMIN)
+    // =========================================================================
+
+    match /inventory_costs/{itemId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && isNonNegativeNumber(request.resource.data.precio1Usd)
+        && request.resource.data.currency == 'USD'
+        && request.resource.data.unitType in ['GRAM', 'UNIT']
+        && request.resource.data.updatedByUid == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    match /bodega_movements/{movId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.createdByUid == request.auth.uid
+        && isFiniteNumber(request.resource.data.deltaQty)
+        && request.resource.data.type in [
+          'ENTRY',
+          'DISPATCH',
+          'ANULACION_IN',
+          'RETURN_IN',
+          'ADJUST'
+        ];
+      allow update, delete: if false;
+    }
+
+    match /invoices/{invoiceId} {
+      allow read: if isAdmin();
+
+      allow create: if isAdmin()
+        && request.resource.data.status in ['BORRADOR', 'EMITIDA']
+        && isNonNegativeNumber(request.resource.data.totalUsd)
+        && request.resource.data.createdByUid == request.auth.uid;
+
+      allow update: if isAdmin()
+        && resource.data.status != 'ANULADA'
+        && isNonNegativeNumber(request.resource.data.totalUsd)
+        && (
+          (
+            resource.data.status == 'BORRADOR'
+            && request.resource.data.status == 'BORRADOR'
+          )
+          || (
+            resource.data.status == 'BORRADOR'
+            && request.resource.data.status == 'EMITIDA'
+            && request.resource.data.consecutivo is string
+            && request.resource.data.consecutivo.matches('^FAC-[0-9]{4,}$')
+            && request.resource.data.items is list
+            && request.resource.data.items.size() >= 1
+          )
+          || (
+            resource.data.status == 'EMITIDA'
+            && request.resource.data.status == 'ANULADA'
+            && request.resource.data.cancelReason is string
+            && request.resource.data.cancelReason.size() >= 5
+            && request.resource.data.consecutivo == resource.data.consecutivo
+            && request.resource.data.branchId == resource.data.branchId
+            && request.resource.data.items == resource.data.items
+            && request.resource.data.totalUsd == resource.data.totalUsd
+            && request.resource.data.createdByUid == resource.data.createdByUid
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.sentAt == resource.data.sentAt
+          )
+        );
+
+      allow delete: if isAdmin() && resource.data.status == 'BORRADOR';
+    }
+
+    match /counters/{counterId} {
+      allow read: if isAdmin() && counterId == 'invoices';
+      allow create: if isAdmin()
+        && counterId == 'invoices'
+        && request.resource.data.lastSequence is int
+        && (request.resource.data.lastSequence == 0 || request.resource.data.lastSequence == 1);
+      allow update: if isAdmin()
+        && counterId == 'invoices'
+        && request.resource.data.lastSequence is int
+        && resource.data.lastSequence is int
+        && request.resource.data.lastSequence == resource.data.lastSequence + 1;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 5. Fallback Fail-Closed
+    // =========================================================================
+
     match /{document=**} {
       allow read, write: if false;
     }
