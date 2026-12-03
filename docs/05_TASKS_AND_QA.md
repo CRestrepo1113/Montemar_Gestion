@@ -17,8 +17,8 @@
 ### Hito 1 — Seguridad BD, Autenticación y Sucursales
 * [x] `T1.1` Implementar `firestore.rules` con segregación física de colecciones financieras (`inventory_costs`, `invoices`), aislamiento de sucursales (`branch_shipments`, `branches/{id}/stock`), reglas anti-escalamiento y lista blanca de URLs de Cloudinary.
 * [x] `T1.2` Escribir y ejecutar pruebas automatizadas `@firebase/rules-unit-testing` contra Emulador cubriendo denegación financiera para PDV/público y anti-escalamiento (`QA-01`).
-* [ ] `T1.3` Implementar `AuthContext`, pantalla de acceso sobria, guardia de rutas por rol (`admin` / `branch_manager`) y purga completa de cachés locales al cerrar sesión.
-* [ ] `T1.4` Implementar gestión de Puntos de Venta (`branches`) y creación de usuarios `branch_manager` mediante instancia secundaria aislada de Firebase Auth.
+* [x] `T1.3` Implementar `AuthContext`, pantalla de acceso sobria, guardia de rutas por rol (`admin` / `branch_manager`) y purga completa de cachés locales al cerrar sesión.
+* [x] `T1.4` Implementar gestión de Puntos de Venta (`branches`) y creación de usuarios `branch_manager` mediante instancia secundaria aislada de Firebase Auth.
 
 ### Hito 2 — Inventario Maestro de Bodega e Importador `Inventario.xlsx`
 * [ ] `T2.1` Implementar esquemas `Zod`, helpers puros de conversión `g / kg`, redondeo determinista USD (2 decimales) y normalización de `REF` + pruebas unitarias (`QA-02`).
