@@ -226,6 +226,23 @@ export async function listAdminInventory(): Promise<AdminInventoryRecord[]> {
   );
 }
 
+/**
+ * Carga únicamente el maestro operativo `inventory_items` SIN acceder a `inventory_costs`.
+ * Accesible por `branch_manager` y `admin` cumpliendo estrictamente `RN-01` (cero dinero).
+ */
+export async function listOperationalInventoryItems(): Promise<InventoryItem[]> {
+  const db = getFirestoreDb();
+  const itemsSnap = await getDocs(collection(db, "inventory_items"));
+
+  return itemsSnap.docs
+    .map((itemDoc) =>
+      mapInventoryItemDoc(itemDoc.id, itemDoc.data() as Record<string, unknown>),
+    )
+    .sort((a, b) =>
+      getInventoryDisplayName(a).localeCompare(getInventoryDisplayName(b), "es"),
+    );
+}
+
 export interface SaveInventoryProductParams {
   existingItemId?: string | null;
   itemInput: InventoryItemInput;

@@ -28,7 +28,7 @@
 ### Hito 3 — Facturas Internas (Despachos), Recepción en PDV y Exportaciones
 * [x] `T3.1` Implementar servicios transaccionales ACID (`saveDraftInvoice`, `emitInvoice` con consecutivo `FAC-XXXX`, `confirmShipmentReceipt`, `cancelInvoice` con reversión y `recordBranchOutflowOrCount`) + pruebas unitarias/emulador (`QA-04`, `QA-05`).
 * [x] `T3.2` Construir generador ágil de Factura Interna para Admin (selector PDV, buscador de ítems, entrada flexible `g / kg` o `Und`, cálculo en vivo de subtotales/total USD) e historial con estado efectivo unificado.
-* [ ] `T3.3` Construir panel del `branch_manager` (inventario propio, envíos pendientes con botón **Confirmar recepción** + observaciones, y registro rápido de salidas/conteo físico — cero campos monetarios).
+* [x] `T3.3` Construir panel del `branch_manager` (inventario propio, envíos pendientes con botón **Confirmar recepción** + observaciones, y registro rápido de salidas/conteo físico — cero campos monetarios).
 * [ ] `T3.4` Implementar descarga de Factura Interna en **PDF elegante** (`jsPDF` con logo Montemar y firmas) y **Excel (`.xlsx`) sanitizado** (`exceljs` + `sanitizeSpreadsheetCell`) para Admin, más comprobante **sin precios** para PDV + pruebas anti-Formula Injection (`QA-06`).
 * [ ] `T3.5` Construir vista Admin de control y resumen de cantidades y valores USD enviados por Punto de Venta y rango de fechas.
 

@@ -12,12 +12,16 @@ export type PdvTab = "envios" | "inventario";
 interface PdvShellProps {
   activeTab: PdvTab;
   onTabChange: (tab: PdvTab) => void;
+  pendingShipmentsCount?: number;
+  inventoryCount?: number;
   children: ReactNode;
 }
 
 export function PdvShell({
   activeTab,
   onTabChange,
+  pendingShipmentsCount,
+  inventoryCount,
   children,
 }: PdvShellProps) {
   const router = useRouter();
@@ -94,7 +98,12 @@ export function PdvShell({
             }`}
           >
             <Truck className="h-4 w-4" aria-hidden="true" />
-            <span>Envíos</span>
+            <span>
+              {typeof pendingShipmentsCount === "number" &&
+              pendingShipmentsCount > 0
+                ? `Envíos (${pendingShipmentsCount})`
+                : "Envíos"}
+            </span>
           </button>
           <button
             type="button"
@@ -108,7 +117,11 @@ export function PdvShell({
             }`}
           >
             <Package className="h-4 w-4" aria-hidden="true" />
-            <span>Inventario</span>
+            <span>
+              {typeof inventoryCount === "number" && inventoryCount > 0
+                ? `Inventario (${inventoryCount})`
+                : "Inventario"}
+            </span>
           </button>
         </div>
 
