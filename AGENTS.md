@@ -33,7 +33,7 @@ Este documento rige toda creación, modificación o corrección en **Montemar_Ge
 Ninguna tarea se reporta como completada hasta verificar en local:
 
 1. **Pruebas críticas y reglas BD en verde:**
-   * Comando: `npm test` *(y `npm run test:rules` contra Firebase Emulator al tocar `firestore.rules` — activar en `T0.1`)*
+   * Comando: `npm test` *(y `npm run test:rules` contra Firebase Emulator al tocar `firestore.rules`)*
 2. **Tipado y Linter sin errores:**
    * Comando: `npx tsc --noEmit && npm run lint`
 3. **Compilación limpia (Build estático):**

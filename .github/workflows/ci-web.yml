@@ -28,10 +28,6 @@ jobs:
   quality-and-build:
     name: Typecheck, Lint, Tests, Build y Auditoría
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        # Ajustar a 'frontend' si el package.json vive en un subdirectorio
-        working-directory: .
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -42,56 +38,57 @@ jobs:
           node-version: "22"
           cache: "npm"
 
-      - name: Verificar existencia de package.json e instalar dependencias
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f package.json ]; then
-            npm install
-          else
-            echo "Aún no existe package.json (Fase 3 pendiente)."
-            exit 0
-          fi
+      - name: Instalar dependencias (npm ci)
+        run: npm ci
 
-      - name: Verificación de tipos (TypeScript)
-        run: |
-          if [ -f tsconfig.json ]; then
-            npx tsc --noEmit
-          fi
+      - name: Verificación de tipos (TypeScript strict)
+        run: npx next typegen && npx tsc --noEmit
 
-      - name: Linter
-        run: |
-          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
-            npm run lint
-          fi
+      - name: Linter (ESLint)
+        run: npm run lint
 
-      - name: Pruebas unitarias
-        run: |
-          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
-            npm test -- --ci || npm test
-          fi
+      - name: Pruebas unitarias (Vitest)
+        run: npm test
 
-      - name: Compilación (Build)
-        run: |
-          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
-            npm run build
-          fi
+      - name: Compilación estática (Next.js export)
+        run: npm run build
 
       - name: Auditoría de dependencias (npm audit)
-        run: |
-          if [ -f package-lock.json ]; then
-            npm audit --audit-level=high
-          fi
+        run: npm audit --audit-level=high
+
+  firestore-rules:
+    name: Pruebas de Reglas Firestore (Emulador)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Configurar Java 21 (Emulador Firebase)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Instalar dependencias (npm ci)
+        run: npm ci
+
+      - name: Ejecutar pruebas de firestore.rules en Emulador
+        run: npx --yes firebase-tools emulators:exec --project demo-montemar-local --only firestore,auth "npx vitest run --config vitest.rules.config.mts"
 
 # ==============================================================================
-# OPCIONAL — Descomentar en Fase 3 si usas Golden Path A (Firebase Hosting)
-# Crea automáticamente un Preview Channel de Staging en cada Pull Request.
-# Requiere configurar FIREBASE_SERVICE_ACCOUNT_STAGING en GitHub Secrets.
+# Preview Channel de Staging (habilitar cuando exista el proyecto montemar-staging
+# y el secreto FIREBASE_SERVICE_ACCOUNT_STAGING en GitHub Secrets)
 # ==============================================================================
 #  firebase-preview:
 #    name: Deploy Preview Channel (Staging PR)
 #    if: github.event_name == 'pull_request'
-#    needs: [secret-scan, quality-and-build]
+#    needs: [secret-scan, quality-and-build, firestore-rules]
 #    runs-on: ubuntu-latest
 #    steps:
 #      - uses: actions/checkout@v4
@@ -104,4 +101,4 @@ jobs:
 #        with:
 #          repoToken: ${{ secrets.GITHUB_TOKEN }}
 #          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
-#          projectId: TU_FIREBASE_PROJECT_ID_STAGING
+#          projectId: montemar-staging

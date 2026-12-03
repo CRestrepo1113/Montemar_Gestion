@@ -10,9 +10,9 @@
 > **Convención:** `[ ]` Pendiente · `[/]` En progreso · `[x]` Completada y verificada en local/CI
 
 ### Hito 0 — Setup, Emulador y CI/CD (Fase 3)
-* [ ] `T0.1` Inicializar aplicación Next.js (`output: 'export'`, TypeScript `strict: true`, Tailwind CSS), instalar dependencias verificadas (`firebase`, `zod`, `exceljs`, `jspdf`, `jspdf-autotable`, `qrcode`, `lucide-react`, `vitest`, `@firebase/rules-unit-testing`) y configurar linter/tests.
-* [ ] `T0.2` Configurar `firebase.json` (Hosting, cabeceras de seguridad y Firebase Emulator Suite), `firestore.indexes.json`, `.env.example` (Firebase + Cloudinary) y validación *fail-closed* de variables requeridas.
-* [ ] `T0.3` Configurar `.github/workflows/ci-web.yml` (typecheck, lint, Vitest, build estático, Gitleaks y `npm audit`) y validar primer PR en verde.
+* [x] `T0.1` Inicializar aplicación Next.js (`output: 'export'`, TypeScript `strict: true`, Tailwind CSS), instalar dependencias verificadas (`firebase`, `zod`, `exceljs`, `jspdf`, `jspdf-autotable`, `qrcode`, `lucide-react`, `vitest`, `@firebase/rules-unit-testing`) y configurar linter/tests.
+* [x] `T0.2` Configurar `firebase.json` (Hosting, cabeceras de seguridad y Firebase Emulator Suite), `firestore.indexes.json`, `.env.example` (Firebase + Cloudinary) y validación *fail-closed* de variables requeridas.
+* [x] `T0.3` Configurar `.github/workflows/ci-web.yml` (typecheck, lint, Vitest, build estático, Gitleaks y `npm audit`) y validar primer PR en verde.
 
 ### Hito 1 — Seguridad BD, Autenticación y Sucursales
 * [ ] `T1.1` Implementar `firestore.rules` con segregación física de colecciones financieras (`inventory_costs`, `invoices`), aislamiento de sucursales (`branch_shipments`, `branches/{id}/stock`), reglas anti-escalamiento y lista blanca de URLs de Cloudinary.
