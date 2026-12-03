@@ -35,7 +35,7 @@
 ### Hito 4 — Catálogo Digital Público, Imágenes `800×800`, PDF y Código QR
 * [x] `T4.1` Implementar `MediaStorageAdapter` (Cloudinary Free con preset restringido) y compresor en navegador PNG → WebP `800×800` con canal alfa preservado + pruebas de validación de formato/dimensiones (`QA-07`).
 * [x] `T4.2` Construir gestión del Catálogo en panel Admin (publicar/ocultar ítems, perfil olfativo —familia olfativa, descripción del aroma, notas de salida/corazón/fondo, intensidad y ocasión—, subida de fotos optimizadas, `Precio Público` independiente y oculto por defecto, configuración WhatsApp y **generador/descarga de Código QR** en alta resolución).
-* [ ] `T4.3` Construir Catálogo Digital Público sin login ni accesos a Admin siguiendo `docs/03_DESIGN_SYSTEM.md` (4 secciones: `Perfumes Originales`, `Réplicas`, `Envases` por `ml`, `Esencias` por género; búsqueda instantánea, filtro por familia olfativa, ficha editorial de fragancia estilo `Ref_1.webp` con descripción y notas olfativas y botón discreto de WhatsApp; sin carrito).
+* [x] `T4.3` Construir Catálogo Digital Público sin login ni accesos a Admin siguiendo `docs/03_DESIGN_SYSTEM.md` (4 secciones: `Perfumes Originales`, `Réplicas`, `Envases` por `ml`, `Esencias` por género; búsqueda instantánea, filtro por familia olfativa, ficha editorial de fragancia estilo `Ref_1.webp` con descripción y notas olfativas y botón discreto de WhatsApp; sin carrito).
 * [ ] `T4.4` Construir modal y generador de **Catálogo PDF descargable** elegante filtrable por sección (incluyendo familia olfativa/notas cuando existan) con control de progreso y peso `< 5 MB` (`QA-08`).
 
 ### Hito 5 — Alcance SHOULD y Cierre Pre-Staging (Gate 5)
