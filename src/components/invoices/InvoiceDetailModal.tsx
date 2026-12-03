@@ -1,7 +1,13 @@
 "use client";
 
-import { Ban, X } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, Ban, FileDown, FileSpreadsheet, X } from "lucide-react";
 import { InvoiceStatusBadge } from "@/components/invoices/InvoiceStatusBadge";
+import {
+  downloadAdminInvoiceExcel,
+  downloadAdminInvoicePdf,
+  toAdminInvoiceExportInput,
+} from "@/lib/exports/admin-invoice-exports";
 import { formatUnitCostUsd } from "@/lib/inventory/inventory-helpers";
 import { formatUsd } from "@/lib/inventory/units-and-money";
 import { formatInvoiceItemQuantity } from "@/lib/invoices/invoice-domain";
@@ -22,6 +28,29 @@ export function InvoiceDetailModal({
   const { invoice, shipment, effectiveStatus } = record;
   const canCancel =
     effectiveStatus === "ENVIADA" || effectiveStatus === "RECIBIDA";
+  const [exporting, setExporting] = useState<"pdf" | "excel" | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  async function handleExport(format: "pdf" | "excel") {
+    setExporting(format);
+    setExportError(null);
+    try {
+      const payload = toAdminInvoiceExportInput(record);
+      if (format === "pdf") {
+        await downloadAdminInvoicePdf(payload);
+      } else {
+        await downloadAdminInvoiceExcel(payload);
+      }
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "No fue posible generar el documento.",
+      );
+    } finally {
+      setExporting(null);
+    }
+  }
 
   return (
     <div
@@ -189,19 +218,58 @@ export function InvoiceDetailModal({
               ))}
             </div>
           </div>
+          {exportError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{exportError}</span>
+            </div>
+          )}
         </div>
 
         {/* Pie del modal */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border-subtle px-5 py-4">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleExport("pdf")}
+              disabled={exporting !== null}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
+            >
+              <FileDown
+                className="h-4 w-4 text-brand-accent-text"
+                aria-hidden="true"
+              />
+              <span>{exporting === "pdf" ? "Generando..." : "Descargar PDF"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleExport("excel")}
+              disabled={exporting !== null}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
+            >
+              <FileSpreadsheet
+                className="h-4 w-4 text-brand-accent-text"
+                aria-hidden="true"
+              />
+              <span>{exporting === "excel" ? "Generando..." : "Excel"}</span>
+            </button>
+
             {canCancel && (
               <button
                 type="button"
                 onClick={() => onRequestCancel(record)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-4 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                disabled={exporting !== null}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
               >
                 <Ban className="h-4 w-4 text-rose-700" aria-hidden="true" />
-                <span>Anular factura</span>
+                <span>Anular</span>
               </button>
             )}
           </div>
