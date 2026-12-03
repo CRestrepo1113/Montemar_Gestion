@@ -6,6 +6,8 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  FileDown,
+  FileSpreadsheet,
   Package,
   Plus,
   Save,
@@ -15,6 +17,11 @@ import {
   X,
 } from "lucide-react";
 import { InvoiceStatusBadge } from "@/components/invoices/InvoiceStatusBadge";
+import {
+  downloadAdminInvoiceExcel,
+  downloadAdminInvoicePdf,
+  type AdminInvoiceExportInput,
+} from "@/lib/exports/admin-invoice-exports";
 import {
   formatUnitCostUsd,
   getInventoryDisplayName,
@@ -40,7 +47,7 @@ import {
 } from "@/services/invoices.service";
 import type { Branch } from "@/types/branch";
 import { INVENTORY_CATEGORY_LABELS } from "@/types/inventory";
-import type { Invoice } from "@/types/invoice";
+import type { Invoice, InvoiceItem } from "@/types/invoice";
 
 interface InvoiceBuilderProps {
   initialDraft: Invoice | null;
@@ -93,7 +100,7 @@ export function InvoiceBuilder({
   const [itemQuery, setItemQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<
-    "save" | "emit" | "delete" | null
+    "save" | "emit" | "delete" | "pdf" | "excel" | null
   >(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -294,7 +301,69 @@ export function InvoiceBuilder({
     }
   }
 
+  function buildCurrentDraftExportInput(): AdminInvoiceExportInput {
+    const items: InvoiceItem[] = [];
+    for (const evaluated of summary.lines) {
+      if (
+        evaluated.isValid &&
+        evaluated.storageQty !== null &&
+        evaluated.unitPriceUsd !== null &&
+        evaluated.lineTotalUsd !== null
+      ) {
+        items.push({
+          itemId: evaluated.row.itemId,
+          ref: evaluated.row.ref,
+          name: evaluated.row.name,
+          category: evaluated.row.category,
+          qty: evaluated.storageQty,
+          inputUnit: evaluated.row.inputUnit,
+          unitType: evaluated.row.unitType,
+          unitPriceUsd: evaluated.unitPriceUsd,
+          lineTotalUsd: evaluated.lineTotalUsd,
+        });
+      }
+    }
+
+    return {
+      consecutivo: initialDraft?.consecutivo ?? null,
+      branchName: selectedBranch?.name ?? initialDraft?.branchName ?? "Sin destino",
+      effectiveStatus: "BORRADOR",
+      dateIso: initialDraft?.createdAt ?? new Date().toISOString(),
+      items,
+      totalUsd: summary.totalUsd,
+      notes,
+    };
+  }
+
+  async function handleExportDraft(format: "pdf" | "excel") {
+    if (summary.linesCount === 0 || summary.hasInvalidLines) {
+      setErrorMessage("Agrega líneas válidas antes de descargar el documento.");
+      return;
+    }
+
+    setBusyAction(format);
+    setErrorMessage(null);
+    try {
+      const exportInput = buildCurrentDraftExportInput();
+      if (format === "pdf") {
+        await downloadAdminInvoicePdf(exportInput);
+      } else {
+        await downloadAdminInvoiceExcel(exportInput);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "No fue posible generar el archivo de descarga.",
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   const isBusy = busyAction !== null;
+  const canExportDraft =
+    !isBusy && summary.linesCount > 0 && !summary.hasInvalidLines;
   const canEmit =
     !isBusy &&
     branchId.length > 0 &&
@@ -383,6 +452,32 @@ export function InvoiceBuilder({
                   ? "Guardado"
                   : "Guardar borrador"}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportDraft("pdf")}
+            disabled={!canExportDraft}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FileDown
+              className="h-4 w-4 text-brand-accent-text"
+              aria-hidden="true"
+            />
+            <span>{busyAction === "pdf" ? "PDF..." : "PDF"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportDraft("excel")}
+            disabled={!canExportDraft}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FileSpreadsheet
+              className="h-4 w-4 text-brand-accent-text"
+              aria-hidden="true"
+            />
+            <span>{busyAction === "excel" ? "Excel..." : "Excel"}</span>
           </button>
         </div>
       </div>

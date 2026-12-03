@@ -6,9 +6,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileDown,
   Truck,
 } from "lucide-react";
 import { InvoiceStatusBadge } from "@/components/invoices/InvoiceStatusBadge";
+import { downloadPdvDeliveryReceiptPdf } from "@/lib/exports/pdv-receipt-exports";
 import { formatInvoiceItemQuantity } from "@/lib/invoices/invoice-domain";
 import { formatInvoiceDate } from "@/lib/invoices/invoice-ui-helpers";
 import {
@@ -48,10 +50,33 @@ export function PdvShipmentsView({
     Record<string, string>
   >({});
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [errorByShipmentId, setErrorByShipmentId] = useState<
     Record<string, string>
   >({});
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+
+  async function handleDownloadReceipt(shipment: BranchShipment) {
+    setDownloadingId(shipment.id);
+    setErrorByShipmentId((prev) => {
+      const next = { ...prev };
+      delete next[shipment.id];
+      return next;
+    });
+    try {
+      await downloadPdvDeliveryReceiptPdf(shipment);
+    } catch (err) {
+      setErrorByShipmentId((prev) => ({
+        ...prev,
+        [shipment.id]:
+          err instanceof Error
+            ? err.message
+            : "No fue posible descargar el comprobante PDF.",
+      }));
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   const counts = useMemo(() => countShipmentsByStatus(shipments), [shipments]);
   const visibleShipments = useMemo(
@@ -183,7 +208,26 @@ export function PdvShipmentsView({
                       {shipment.items.length === 1 ? "ítem" : "ítems"}
                     </p>
                   </div>
-                  <InvoiceStatusBadge status={shipment.status} />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadReceipt(shipment)}
+                      disabled={downloadingId !== null}
+                      aria-label={`Descargar comprobante ${shipment.consecutivo}`}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
+                    >
+                      <FileDown
+                        className="h-3.5 w-3.5 text-brand-accent-text"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {downloadingId === shipment.id
+                          ? "PDF..."
+                          : "Comprobante"}
+                      </span>
+                    </button>
+                    <InvoiceStatusBadge status={shipment.status} />
+                  </div>
                 </div>
 
                 {/* Listado operativo de ítems (CERO precios — RN-01) */}
