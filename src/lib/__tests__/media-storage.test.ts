@@ -4,10 +4,12 @@ import {
 } from "@/lib/media/cloudinary-adapter";
 import {
   assertValidCloudinaryUploadUrl,
+  getCloudinaryConfig,
   isValidCloudinaryUploadUrl,
   parseCloudinaryConfig,
 } from "@/lib/media/cloudinary-validation";
 import {
+  browserImageCanvasProcessor,
   buildWebpFileName,
   compressImageToWebP,
   computeTargetDimensions,
@@ -339,6 +341,165 @@ describe("QA-07 — Compresor de imágenes WebP <= 800×800 y validación de arc
     );
     expect(buildWebpFileName("   ")).toBe("producto.webp");
   });
+
+  it("acepta entrada image/webp válida, redimensiona a <= 800×800 y libera recursos con dispose() en éxito y error", async () => {
+    const webpBytes = new Uint8Array(await createMockWebpBlob(2048).arrayBuffer());
+    const webpFile = new File([webpBytes], "fragancia.webp", {
+      type: "image/webp",
+    });
+
+    let disposeCount = 0;
+    const trackingProcessor: ImageCanvasProcessor = {
+      async decode() {
+        return {
+          width: 1600,
+          height: 1200,
+          async renderToWebP() {
+            return createMockWebpBlob(54 * 1024, { preserveAlpha: true });
+          },
+          dispose() {
+            disposeCount++;
+          },
+        };
+      },
+    };
+
+    const okResult = await compressImageToWebP(webpFile, {
+      processor: trackingProcessor,
+    });
+    expect(okResult.width).toBe(800);
+    expect(okResult.height).toBe(600);
+    expect(okResult.mimeType).toBe("image/webp");
+    expect(okResult.hasAlphaPreserved).toBe(true);
+    expect(disposeCount).toBe(1);
+
+    // También debe llamar dispose() si renderToWebP falla
+    const failingProcessor: ImageCanvasProcessor = {
+      async decode() {
+        return {
+          width: 1600,
+          height: 1200,
+          async renderToWebP() {
+            throw new Error("Fallo simulado de codificación");
+          },
+          dispose() {
+            disposeCount++;
+          },
+        };
+      },
+    };
+
+    await expect(
+      compressImageToWebP(webpFile, { processor: failingProcessor }),
+    ).rejects.toThrow("Fallo simulado de codificación");
+    expect(disposeCount).toBe(2);
+  });
+
+  it("hace fallback a HTMLCanvasElement si OffscreenCanvas no produce image/webp (compatibilidad Safari)", async () => {
+    const png = createMockPngFile(1200, 1200);
+    const originalCreateImageBitmap = globalThis.createImageBitmap;
+    const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+    const originalDocument = globalThis.document;
+
+    let bitmapClosed = false;
+    let htmlCanvasUsed = false;
+
+    const fakeCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: "low",
+    };
+
+    class SafariLikeOffscreenCanvas {
+      width: number;
+      height: number;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+      }
+      getContext() {
+        return fakeCtx;
+      }
+      async convertToBlob() {
+        // Simula Safari devolviendo image/png en lugar de image/webp
+        return new Blob([new Uint8Array(64)], { type: "image/png" });
+      }
+    }
+
+    const fakeDocument = {
+      createElement(tag: string) {
+        if (tag !== "canvas") throw new Error(`Tag inesperado: ${tag}`);
+        htmlCanvasUsed = true;
+        return {
+          width: 0,
+          height: 0,
+          getContext() {
+            return fakeCtx;
+          },
+          toBlob(callback: (blob: Blob | null) => void, type?: string) {
+            callback(
+              createMockWebpBlob(32 * 1024, {
+                preserveAlpha: true,
+                mimeType: type ?? "image/webp",
+              }),
+            );
+          },
+        };
+      },
+    };
+
+    try {
+      Object.defineProperty(globalThis, "createImageBitmap", {
+        configurable: true,
+        writable: true,
+        value: vi.fn(async () => ({
+          width: 1200,
+          height: 1200,
+          close() {
+            bitmapClosed = true;
+          },
+        })),
+      });
+      Object.defineProperty(globalThis, "OffscreenCanvas", {
+        configurable: true,
+        writable: true,
+        value: SafariLikeOffscreenCanvas,
+      });
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        writable: true,
+        value: fakeDocument,
+      });
+
+      const result = await compressImageToWebP(png, {
+        processor: browserImageCanvasProcessor,
+      });
+
+      expect(htmlCanvasUsed).toBe(true);
+      expect(bitmapClosed).toBe(true);
+      expect(result.mimeType).toBe("image/webp");
+      expect(result.width).toBe(800);
+      expect(result.height).toBe(800);
+      expect(fakeCtx.clearRect).toHaveBeenCalledWith(0, 0, 800, 800);
+    } finally {
+      Object.defineProperty(globalThis, "createImageBitmap", {
+        configurable: true,
+        writable: true,
+        value: originalCreateImageBitmap,
+      });
+      Object.defineProperty(globalThis, "OffscreenCanvas", {
+        configurable: true,
+        writable: true,
+        value: originalOffscreenCanvas,
+      });
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        writable: true,
+        value: originalDocument,
+      });
+    }
+  });
 });
 
 describe("QA-07 — Configuración fail-closed de Cloudinary y lista blanca de URLs", () => {
@@ -373,6 +534,33 @@ describe("QA-07 — Configuración fail-closed de Cloudinary y lista blanca de U
       cloudName: "montemar-prod",
       uploadPreset: "montemar_prod_unsigned",
     });
+
+    // Verifica lectura fail-closed directa desde process.env en getCloudinaryConfig()
+    const prevCloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+    const prevPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+    try {
+      delete process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+      delete process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+      expect(() => getCloudinaryConfig()).toThrow(MediaConfigurationError);
+
+      process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = "montemar-local";
+      process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET = "montemar_local_preset";
+      expect(getCloudinaryConfig()).toEqual({
+        cloudName: "montemar-local",
+        uploadPreset: "montemar_local_preset",
+      });
+    } finally {
+      if (prevCloudName === undefined) {
+        delete process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+      } else {
+        process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = prevCloudName;
+      }
+      if (prevPreset === undefined) {
+        delete process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+      } else {
+        process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET = prevPreset;
+      }
+    }
   });
 
   it("valida estrictamente la lista blanca de URLs Cloudinary conforme a docs/04_SECURITY_PROTOCOL.md §3 y firestore.rules", () => {
@@ -434,6 +622,32 @@ describe("QA-07 — Configuración fail-closed de Cloudinary y lista blanca de U
     expect(
       isValidCloudinaryUploadUrl(
         "https://res.cloudinary.com/montemar-prod/raw/upload/v1/archivo.exe",
+        cloudName,
+      ),
+    ).toBe(false);
+
+    // Rechaza query strings, fragmentos, doble codificación y doble barra
+    expect(
+      isValidCloudinaryUploadUrl(
+        "https://res.cloudinary.com/montemar-prod/image/upload/v1/foto.webp?tracker=1",
+        cloudName,
+      ),
+    ).toBe(false);
+    expect(
+      isValidCloudinaryUploadUrl(
+        "https://res.cloudinary.com/montemar-prod/image/upload/v1/foto.webp#hash",
+        cloudName,
+      ),
+    ).toBe(false);
+    expect(
+      isValidCloudinaryUploadUrl(
+        "https://res.cloudinary.com/montemar-prod/image/upload/%252e%252e/foto.webp",
+        cloudName,
+      ),
+    ).toBe(false);
+    expect(
+      isValidCloudinaryUploadUrl(
+        "https://res.cloudinary.com/montemar-prod/image/upload//v1/foto.webp",
         cloudName,
       ),
     ).toBe(false);
@@ -567,5 +781,58 @@ describe("QA-07 — CloudinaryMediaStorageAdapter y uploadCatalogImage", () => {
     await expect(
       adapterHttpError.uploadProductImage(png),
     ).rejects.toThrow(/Invalid upload preset/);
+  });
+
+  it("invoca globalThis.fetch preservando el receptor global (evita TypeError: Illegal invocation en navegadores)", async () => {
+    const png = createMockPngFile(1200, 1200);
+    const originalFetch = globalThis.fetch;
+
+    const browserStrictFetch = function (
+      this: unknown,
+      input: RequestInfo | URL,
+    ): Promise<Response> {
+      if (this !== globalThis) {
+        throw new TypeError(
+          "Failed to execute 'fetch' on 'Window': Illegal invocation",
+        );
+      }
+      expect(String(input)).toBe(
+        "https://api.cloudinary.com/v1_1/montemar-staging/image/upload",
+      );
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            secure_url:
+              "https://res.cloudinary.com/montemar-staging/image/upload/v1/ok.webp",
+            format: "webp",
+            width: 800,
+            height: 800,
+            bytes: 40000,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    } as typeof fetch;
+
+    try {
+      globalThis.fetch = browserStrictFetch;
+
+      const adapter = new CloudinaryMediaStorageAdapter({
+        config: {
+          cloudName: "montemar-staging",
+          uploadPreset: "montemar_staging_unsigned",
+        },
+        compressorOptions: {
+          processor: createDeterministicCanvasProcessor(),
+        },
+      });
+
+      const result = await adapter.uploadProductImage(png);
+      expect(result.url).toBe(
+        "https://res.cloudinary.com/montemar-staging/image/upload/v1/ok.webp",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

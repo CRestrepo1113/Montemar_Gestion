@@ -203,27 +203,39 @@ async function renderSourceOnBrowserCanvas(
   targetHeight: number,
   quality: number,
 ): Promise<Blob> {
+  let offscreenFallbackBlob: Blob | null = null;
+
   if (
     typeof OffscreenCanvas !== "undefined" &&
     typeof OffscreenCanvas.prototype.convertToBlob === "function"
   ) {
-    const canvas = new OffscreenCanvas(targetWidth, targetHeight);
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) {
-      throw new MediaValidationError(
-        "No fue posible inicializar el contexto 2D para comprimir la imagen.",
-      );
+    try {
+      const canvas = new OffscreenCanvas(targetWidth, targetHeight);
+      const ctx = canvas.getContext("2d", { alpha: true });
+      if (ctx) {
+        ctx.clearRect(0, 0, targetWidth, targetHeight);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
+
+        const blob = await canvas.convertToBlob({
+          type: "image/webp",
+          quality,
+        });
+        if (blob.type === "image/webp" && blob.size > 0) {
+          return blob;
+        }
+        offscreenFallbackBlob = blob;
+      }
+    } catch {
+      // Fallback seguro a HTMLCanvasElement (ej. soporte parcial de WebP en Safari).
     }
-
-    ctx.clearRect(0, 0, targetWidth, targetHeight);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
-
-    return canvas.convertToBlob({ type: "image/webp", quality });
   }
 
   if (typeof document === "undefined") {
+    if (offscreenFallbackBlob) {
+      return offscreenFallbackBlob;
+    }
     throw new MediaValidationError(
       "La compresión de imágenes requiere un entorno de navegador con Canvas API.",
     );
@@ -351,9 +363,12 @@ export async function compressImageToWebP(
   const qualitySteps = options.qualitySteps ?? DEFAULT_WEBP_QUALITY_STEPS;
   const processor = options.processor ?? browserImageCanvasProcessor;
 
-  if (qualitySteps.length === 0) {
+  if (
+    qualitySteps.length === 0 ||
+    qualitySteps.some((q) => !Number.isFinite(q) || q <= 0 || q > 1)
+  ) {
     throw new MediaValidationError(
-      "Debe existir al menos un nivel de calidad WebP configurado.",
+      "Los niveles de calidad WebP configurados deben estar entre 0 y 1.",
     );
   }
 

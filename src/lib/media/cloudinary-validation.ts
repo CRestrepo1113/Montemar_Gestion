@@ -113,29 +113,46 @@ export function isValidCloudinaryUploadUrl(
     parsed.hostname !== "res.cloudinary.com" ||
     parsed.username !== "" ||
     parsed.password !== "" ||
-    parsed.port !== ""
+    parsed.port !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
   ) {
     return false;
   }
 
-  let decodedPath: string;
-  try {
-    decodedPath = decodeURIComponent(parsed.pathname);
-  } catch {
-    return false;
-  }
-
-  if (decodedPath.includes("..") || decodedPath.includes("\\")) {
-    return false;
+  // Decodifica hasta 2 pasadas para neutralizar doble codificación (%252e%252e).
+  let decodedPath = parsed.pathname;
+  for (let pass = 0; pass < 2; pass++) {
+    let nextDecoded: string;
+    try {
+      nextDecoded = decodeURIComponent(decodedPath);
+    } catch {
+      return false;
+    }
+    if (nextDecoded.includes("..") || nextDecoded.includes("\\")) {
+      return false;
+    }
+    if (nextDecoded === decodedPath) {
+      break;
+    }
+    decodedPath = nextDecoded;
   }
 
   const expectedPrefix = `/${expectedCloudName}/image/upload/`;
-  if (!parsed.pathname.startsWith(expectedPrefix)) {
+  if (
+    !parsed.pathname.startsWith(expectedPrefix) ||
+    !decodedPath.startsWith(expectedPrefix)
+  ) {
     return false;
   }
 
   const resourcePath = parsed.pathname.slice(expectedPrefix.length);
   if (resourcePath.length === 0 || resourcePath.endsWith("/")) {
+    return false;
+  }
+
+  const segments = resourcePath.split("/");
+  if (segments.some((seg) => seg.length === 0 || seg === "." || seg === "..")) {
     return false;
   }
 
