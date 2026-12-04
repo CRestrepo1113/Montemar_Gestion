@@ -4,6 +4,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
 import type { AdminInventoryRecord } from "@/lib/inventory/inventory-helpers";
 import {
+  convertMinStockInputUnit,
+  evaluateMinStockInput,
+  getPreferredMinStockDisplay,
+} from "@/lib/inventory/stock-alerts";
+import {
   getDefaultUnitTypeForCategory,
   toStorageQuantity,
 } from "@/lib/inventory/units-and-money";
@@ -70,10 +75,17 @@ export function InventoryFormModal({
   const [capacityMlInput, setCapacityMlInput] = useState(
     existingItem?.capacityMl ? String(existingItem.capacityMl) : "",
   );
+  const initialMinDisplay = getPreferredMinStockDisplay(
+    existingItem?.minStockBodega ?? 0,
+    getDefaultUnitTypeForCategory(existingItem?.category ?? "ESENCIA"),
+  );
   const [initialStockInput, setInitialStockInput] = useState("0");
   const [initialStockUnit, setInitialStockUnit] = useState<"g" | "kg">("kg");
   const [minStockInput, setMinStockInput] = useState(
-    String(existingItem?.minStockBodega ?? 0),
+    initialMinDisplay.inputValue,
+  );
+  const [minStockUnit, setMinStockUnit] = useState<"g" | "kg">(
+    initialMinDisplay.inputUnit === "kg" ? "kg" : "g",
   );
   const [active, setActive] = useState(existingItem?.active ?? true);
 
@@ -116,6 +128,14 @@ export function InventoryFormModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose, saving]);
+
+  function handleMinStockUnitSwitch(nextUnit: "g" | "kg") {
+    if (unitType !== "GRAM" || minStockUnit === nextUnit) return;
+    setMinStockInput((prev) =>
+      convertMinStockInputUnit(prev, minStockUnit, nextUnit),
+    );
+    setMinStockUnit(nextUnit);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -160,11 +180,21 @@ export function InventoryFormModal({
       }
     }
 
-    const parsedMinStock = Number.parseInt(minStockInput.trim() || "0", 10);
-    if (!Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
-      setError("El stock mínimo debe ser un número entero mayor o igual a 0.");
+    const chosenMinUnit: InputUnit = unitType === "GRAM" ? minStockUnit : "Und";
+    const minStockEval = evaluateMinStockInput({
+      rawValue: minStockInput,
+      inputUnit: chosenMinUnit,
+      unitType,
+      allowEmptyAsZero: true,
+    });
+    if (!minStockEval.isValid || minStockEval.storageQty === null) {
+      setError(
+        minStockEval.error ??
+          "El stock mínimo debe ser un número finito mayor o igual a 0.",
+      );
       return;
     }
+    const parsedMinStock = minStockEval.storageQty;
 
     setSaving(true);
     try {
@@ -491,25 +521,6 @@ export function InventoryFormModal({
                   ))}
                 </select>
               </div>
-
-              <div>
-                <label
-                  htmlFor="inv-min-stock-frag"
-                  className="block text-sm font-medium text-text-primary"
-                >
-                  Stock mínimo Bodega (Und)
-                </label>
-                <input
-                  id="inv-min-stock-frag"
-                  type="number"
-                  min="0"
-                  step="1"
-                  disabled={saving}
-                  value={minStockInput}
-                  onChange={(e) => setMinStockInput(e.target.value)}
-                  className="tabular-nums mt-1.5 min-h-11 w-full rounded-lg border border-border-subtle bg-surface px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
-                />
-              </div>
             </div>
           )}
 
@@ -571,28 +582,62 @@ export function InventoryFormModal({
               </div>
             )}
 
-            {category !== "ORIGINAL" && category !== "REPLICA" && (
-              <div>
-                <label
-                  htmlFor="inv-min-stock"
-                  className="block text-sm font-medium text-text-primary"
-                >
-                  {unitType === "GRAM"
-                    ? "Stock mínimo Bodega (g)"
-                    : "Stock mínimo Bodega (Und)"}
-                </label>
+            <div>
+              <label
+                htmlFor="inv-min-stock"
+                className="block text-sm font-medium text-text-primary"
+              >
+                Stock mínimo Bodega
+              </label>
+              <div className="mt-1.5 flex gap-2">
                 <input
                   id="inv-min-stock"
-                  type="number"
-                  min="0"
-                  step="1"
+                  type="text"
+                  inputMode="decimal"
                   disabled={saving}
                   value={minStockInput}
                   onChange={(e) => setMinStockInput(e.target.value)}
-                  className="tabular-nums mt-1.5 min-h-11 w-full rounded-lg border border-border-subtle bg-surface px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
+                  placeholder="0"
+                  className="tabular-nums min-h-11 flex-1 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
                 />
+                {unitType === "GRAM" ? (
+                  <div
+                    role="group"
+                    aria-label="Unidad de stock mínimo"
+                    className="inline-flex rounded-lg bg-surface-muted p-1"
+                  >
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleMinStockUnitSwitch("g")}
+                      className={`min-h-9 rounded-md px-3 text-xs font-medium ${
+                        minStockUnit === "g"
+                          ? "bg-surface text-text-primary shadow-xs"
+                          : "text-text-secondary"
+                      }`}
+                    >
+                      g
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleMinStockUnitSwitch("kg")}
+                      className={`min-h-9 rounded-md px-3 text-xs font-medium ${
+                        minStockUnit === "kg"
+                          ? "bg-surface text-text-primary shadow-xs"
+                          : "text-text-secondary"
+                      }`}
+                    >
+                      kg
+                    </button>
+                  </div>
+                ) : (
+                  <span className="inline-flex min-h-11 items-center rounded-lg border border-border-subtle bg-surface-muted px-3 text-xs font-medium text-text-secondary">
+                    Und
+                  </span>
+                )}
               </div>
-            )}
+            </div>
           </div>
 
           {supportsOlfactoryProfile && (

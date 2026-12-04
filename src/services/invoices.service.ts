@@ -31,11 +31,13 @@ import {
   confirmShipmentReceiptInputSchema,
   emitInvoiceInputSchema,
   saveDraftInvoiceInputSchema,
+  updateBranchMinStockInputSchema,
   type BranchOutflowOrCountInput,
   type CancelInvoiceInput,
   type ConfirmShipmentReceiptInput,
   type EmitInvoiceInput,
   type SaveDraftInvoiceInput,
+  type UpdateBranchMinStockInput,
 } from "@/lib/validators/invoice";
 import {
   INPUT_UNITS,
@@ -1382,6 +1384,72 @@ export async function recordBranchOutflowOrCount(
       previousQty,
       newQty,
       deltaQty,
+    };
+  });
+}
+
+export interface UpdateBranchMinStockResult {
+  branchId: string;
+  itemId: string;
+  previousMinStock: number;
+  newMinStock: number;
+}
+
+/**
+ * Actualiza atómicamente el umbral mínimo de stock (`minStock`) de un producto
+ * existente en `branches/{branchId}/stock/{itemId}` (T5.1 — S1).
+ *
+ * Garantías:
+ * - Valida finitud, `>= 0` y conversión exacta (`g`/`kg` → gramos enteros; `Und` → enteros).
+ * - No modifica `quantity` ni genera movimientos ficticios.
+ * - Regla RN-01: CERO acceso o escritura de campos financieros.
+ */
+export async function updateBranchMinStock(
+  rawInput: UpdateBranchMinStockInput,
+  db: Firestore = getFirestoreDb(),
+): Promise<UpdateBranchMinStockResult> {
+  const parsed = updateBranchMinStockInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new InvoiceDomainError(
+      "VALIDATION_ERROR",
+      parsed.error.issues[0]?.message ?? "Umbral mínimo inválido.",
+    );
+  }
+
+  const { branchId, itemId, unitType, minStockInStorageUnit } = parsed.data;
+  const stockRef = doc(db, "branches", branchId, "stock", itemId);
+
+  return runTransaction(db, async (tx) => {
+    const stockSnap = await tx.get(stockRef);
+    if (!stockSnap.exists()) {
+      throw new InvoiceDomainError(
+        "ITEM_NOT_FOUND",
+        "El producto no tiene existencias registradas en este Punto de Venta.",
+      );
+    }
+
+    const stockItem = mapBranchStockDoc(
+      stockSnap.id,
+      stockSnap.data() as Record<string, unknown>,
+    );
+
+    if (stockItem.unitType !== unitType) {
+      throw new InvoiceDomainError(
+        "UNIT_TYPE_MISMATCH",
+        "La unidad del umbral no coincide con la unidad del producto en sucursal.",
+      );
+    }
+
+    tx.update(stockRef, {
+      minStock: minStockInStorageUnit,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      branchId,
+      itemId,
+      previousMinStock: stockItem.minStock,
+      newMinStock: minStockInStorageUnit,
     };
   });
 }

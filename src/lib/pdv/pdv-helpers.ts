@@ -1,5 +1,9 @@
 import { getInventoryDisplayName } from "@/lib/inventory/inventory-helpers";
 import {
+  classifyStockAlert,
+  isStockAlertActive,
+} from "@/lib/inventory/stock-alerts";
+import {
   formatStorageQuantity,
   gramsToKg,
   kgToGrams,
@@ -19,11 +23,18 @@ import type {
 } from "@/types/invoice";
 
 export type PdvCategoryFilter = "ALL" | InventoryCategory;
+export type PdvStockAlertFilter =
+  | "ALL"
+  | "ALERTS"
+  | "LOW_STOCK"
+  | "OUT_OF_STOCK"
+  | "IN_STOCK";
 
 export interface PdvStockFilterOptions {
   category: PdvCategoryFilter;
   search: string;
-  onlyInStock: boolean;
+  onlyInStock?: boolean;
+  stockFilter?: PdvStockAlertFilter;
 }
 
 export interface BranchAdjustmentPreview {
@@ -119,21 +130,44 @@ export function countBranchStockByCategory(
 }
 
 /**
- * Filtra existencias del PDV por categoría, texto libre (sin tildes) y stock > 0.
+ * Filtra existencias del PDV por categoría, texto libre (sin tildes) y nivel de stock.
  */
 export function filterBranchStock(
   items: ReadonlyArray<BranchStockItem>,
   filters: PdvStockFilterOptions,
 ): BranchStockItem[] {
   const normalizedQuery = normalizeSearchText(filters.search);
+  const effectiveStockFilter: PdvStockAlertFilter =
+    filters.stockFilter ?? (filters.onlyInStock ? "IN_STOCK" : "ALL");
 
   return items.filter((item) => {
     if (filters.category !== "ALL" && item.category !== filters.category) {
       return false;
     }
 
-    if (filters.onlyInStock && item.quantity <= 0) {
-      return false;
+    if (effectiveStockFilter !== "ALL") {
+      const alertStatus = classifyStockAlert(item.quantity, item.minStock);
+      if (
+        effectiveStockFilter === "ALERTS" &&
+        !isStockAlertActive(alertStatus)
+      ) {
+        return false;
+      }
+      if (
+        effectiveStockFilter === "LOW_STOCK" &&
+        alertStatus !== "STOCK_BAJO"
+      ) {
+        return false;
+      }
+      if (
+        effectiveStockFilter === "OUT_OF_STOCK" &&
+        alertStatus !== "SIN_STOCK"
+      ) {
+        return false;
+      }
+      if (effectiveStockFilter === "IN_STOCK" && item.quantity <= 0) {
+        return false;
+      }
     }
 
     if (normalizedQuery.length > 0) {

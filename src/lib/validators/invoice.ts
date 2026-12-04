@@ -310,3 +310,62 @@ export type BranchOutflowOrCountInput = z.input<
 export type ParsedBranchOutflowOrCountInput = z.output<
   typeof branchOutflowOrCountInputSchema
 >;
+
+/**
+ * Valida la configuración del umbral mínimo (`minStock`) de un producto en un
+ * Punto de Venta (`branches/{branchId}/stock/{itemId}`), garantizando finitud,
+ * `>= 0`, unidad compatible y conversión entera (`g` para ESENCIA, `Und` para resto).
+ * Regla RN-01: CERO campos financieros.
+ */
+export const updateBranchMinStockInputSchema = z
+  .object({
+    branchId: z
+      .string({ error: "La sucursal es obligatoria." })
+      .trim()
+      .min(1, "La sucursal es obligatoria."),
+    itemId: z
+      .string({ error: "Selecciona un producto." })
+      .trim()
+      .min(1, "Selecciona un producto."),
+    minStock: nonNegativeFiniteNumberSchema,
+    inputUnit: inputUnitSchema,
+    unitType: unitTypeSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (!isCompatibleInputUnit(data.unitType, data.inputUnit)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["inputUnit"],
+        message: `La unidad '${data.inputUnit}' no corresponde a un producto tipo '${data.unitType}'.`,
+      });
+      return;
+    }
+
+    try {
+      toStorageQuantity(data.minStock, data.inputUnit, data.unitType);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["minStock"],
+        message:
+          error instanceof Error
+            ? error.message
+            : "Umbral mínimo inválido para la unidad seleccionada.",
+      });
+    }
+  })
+  .transform((data) => ({
+    ...data,
+    minStockInStorageUnit: toStorageQuantity(
+      data.minStock,
+      data.inputUnit,
+      data.unitType,
+    ),
+  }));
+
+export type UpdateBranchMinStockInput = z.input<
+  typeof updateBranchMinStockInputSchema
+>;
+export type ParsedUpdateBranchMinStockInput = z.output<
+  typeof updateBranchMinStockInputSchema
+>;
