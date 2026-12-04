@@ -42,7 +42,7 @@
 * [x] `T5.1` *(SHOULD — `S1`)* Indicadores visuales limpios de stock bajo en Bodega y PDV.
 * [x] `T5.2` *(SHOULD — `S2`)* Flujo trazable de devolución de mercancía (`PDV → Bodega`).
 * [x] `T5.3` *(SHOULD — `S3`)* Exportación a Excel sanitizada del resumen financiero por sucursal y período.
-* [ ] `T5.4` Ejecutar auditoría completa de `docs/04_SECURITY_PROTOCOL.md` (Gate 5), pruebas E2E visuales en escritorio y móvil (`QA-09`) y despliegue a Staging (`montemar-staging`) para UAT.
+* [/] `T5.4` Ejecutar auditoría completa de `docs/04_SECURITY_PROTOCOL.md` (Gate 5), pruebas E2E visuales en escritorio y móvil (`QA-09`) y despliegue a Staging (`montemar-staging`) para UAT. *(Auditoría Gate 5 y `QA-09` completadas en verde; pendiente crear/asociar proyecto aislado `montemar-staging` para ejecutar el despliegue a Staging).*
 
 ---
 
@@ -58,7 +58,7 @@
 | `QA-06` | Sanitización Excel (`RN-09`) | Nombre de producto o nota inicia con `=CMD\|'calc'`, `+1+1`, `-2`, `@SUM(A1)` | `sanitizeSpreadsheetCell` antepone `'` en todas las celdas de texto del `.xlsx` generado | Unit (Vitest) | `[x]` |
 | `QA-07` | Optimización Media (`RN-08`) | Carga de PNG sin fondo de `2400×2400` y archivo no imagen (`.exe`/`.svg`) | PNG se convierte a WebP `<= 800×800` preservando transparencia; archivos no permitidos se rechazan | Unit / Integración | `[x]` |
 | `QA-08` | Catálogo PDF y QR (`M7`, `M8`) | Exportación PDF de una sola sección vs. catálogo completo + generación de QR | PDF respeta filtro, mantiene diseño editorial y pesa `< 5 MB`; QR resuelve a URL pública del catálogo | Integración | `[x]` |
-| `QA-09` | Flujo E2E Visual (`RN-10`) | Recorrido completo en escritorio (`1440px`) y móvil (`390px`) en Admin, PDV y Catálogo Público | Sin errores de consola ni red, cero subtextos innecesarios, fidelidad total a `03_DESIGN_SYSTEM.md` | E2E Visual | `[ ]` |
+| `QA-09` | Flujo E2E Visual (`RN-10`) | Recorrido completo en escritorio (`1440px`) y móvil (`390px`) en Admin, PDV y Catálogo Público | Sin errores de consola ni red, cero subtextos innecesarios, fidelidad total a `03_DESIGN_SYSTEM.md` | E2E Visual | `[x]` |
 
 ---
 
