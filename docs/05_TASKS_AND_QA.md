@@ -42,7 +42,7 @@
 * [x] `T5.1` *(SHOULD — `S1`)* Indicadores visuales limpios de stock bajo en Bodega y PDV.
 * [x] `T5.2` *(SHOULD — `S2`)* Flujo trazable de devolución de mercancía (`PDV → Bodega`).
 * [x] `T5.3` *(SHOULD — `S3`)* Exportación a Excel sanitizada del resumen financiero por sucursal y período.
-* [/] `T5.4` Ejecutar auditoría completa de `docs/04_SECURITY_PROTOCOL.md` (Gate 5), pruebas E2E visuales en escritorio y móvil (`QA-09`) y despliegue a Staging (`montemar-staging`) para UAT. *(Auditoría Gate 5 y `QA-09` completadas en verde; pendiente crear/asociar proyecto aislado `montemar-staging` para ejecutar el despliegue a Staging).*
+* [x] `T5.4` Ejecutar auditoría completa de `docs/04_SECURITY_PROTOCOL.md` (Gate 5), pruebas E2E visuales en escritorio y móvil (`QA-09`) y despliegue a Staging (`montemar-staging`) para UAT. *(Completada: Gate 5 `8/8`, `QA-09` en verde y Staging desplegado y verificado en `https://montemar-staging.web.app`).*
 
 ---
 
@@ -64,8 +64,8 @@
 
 ## 3. Checklist de Pruebas de Aceptación del Cliente (UAT en Staging — Fase 6)
 
-* **URL Staging:** `<!-- https://montemar-staging.web.app -->`
-* **Fecha de envío al cliente:** `<!-- YYYY-MM-DD -->`
+* **URL Staging:** `https://montemar-staging.web.app`
+* **Fecha de despliegue Staging / listo para UAT:** `2026-12-03`
 
 | # | Flujo a Validar por Montemar Parfums | Resultado | Observaciones (Bug vs. Mejora v1.1) |
 | :-: | :--- | :---: | :--- |

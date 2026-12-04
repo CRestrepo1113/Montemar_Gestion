@@ -12,8 +12,8 @@
 | Entorno | Componente | Proveedor | Proyecto / Destino | Cuenta Propietaria |
 | :--- | :--- | :--- | :--- | :--- |
 | **Código** | Repositorio + CI/CD | GitHub | `https://github.com/CRestrepo1113/Montemar_Gestion` | Desarrollador / Transferible |
-| **Staging (UAT)** | Hosting + Auth + Firestore | Firebase (Spark, \$0/mes) | `montemar-staging` (`https://montemar-staging.web.app`) *(por crear)* | Desarrollador (100% aislado) |
-| **Staging (UAT)** | Multimedia CDN | Cloudinary Free | Carpeta fija `montemar/staging/` (Unsigned Upload Preset restringido) | Desarrollador (aislado) |
+| **Staging (UAT)** | Hosting + Auth + Firestore | Firebase (Spark, \$0/mes) | `montemar-staging` (`https://montemar-staging.web.app`) *(Activo — desplegado 2026-12-03)* | Desarrollador (100% aislado) |
+| **Staging (UAT)** | Multimedia CDN | Cloudinary Free | Nube `chqu7cai` · preset `montemar_staging_unsigned` → carpeta `montemar/staging` (`webp,png`, `overwrite: false`, `disallow_public_id: true`) | Desarrollador (aislado) |
 | **Producción** | Hosting + Auth + Firestore | Firebase (Spark, \$0/mes) | `montemar-prod` (`https://montemar-prod.web.app` o dominio propio) | **Montemar Parfums** (aislado) |
 | **Producción** | Multimedia CDN | Cloudinary Free | Carpeta fija `montemar/prod/` (Unsigned Upload Preset restringido) | **Montemar Parfums** (aislado) |
 
@@ -25,6 +25,8 @@
 ---
 
 ## 2. Provisionamiento de Staging (`montemar-staging`) para UAT (Fase 6)
+
+> **Estado actual (2026-12-03):** Proyecto `montemar-staging` provisionado en plan Spark (`nam5`), Authentication Email/Password activo, Cloudinary `montemar_staging_unsigned` configurado, `firestore.rules` + `firestore.indexes.json` + Hosting desplegados en `https://montemar-staging.web.app`, y cabeceras HTTP + smoke test visual verificados en vivo (`0` errores de consola/CSP/red). Solo resta crear el primer usuario Admin (y opcionalmente un PDV demo) en Authentication + `users/{uid}` antes de enviar los accesos de UAT al cliente.
 
 ### 2.1 Creación de Proyecto Firebase (Plan Spark — \$0/mes)
 1. En [Firebase Console](https://console.firebase.google.com/), crear un proyecto nuevo llamado **`montemar-staging`** (sin facturación requerida).
