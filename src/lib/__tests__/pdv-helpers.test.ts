@@ -290,4 +290,81 @@ describe("T3.3 — Helpers operativos del panel PDV (cero campos monetarios — 
     );
     expect(available.map((item) => item.id)).toEqual(["i3"]);
   });
+
+  it("filtra existencias del PDV por alertas de stock bajo y sin stock (T5.1)", () => {
+    const branchStock: BranchStockItem[] = [
+      {
+        itemId: "pdv-normal",
+        ref: "ES-1",
+        name: "Aroma Normal",
+        category: "ESENCIA",
+        unitType: "GRAM",
+        quantity: 600,
+        minStock: 250,
+        updatedAt: null,
+      },
+      {
+        itemId: "pdv-no-min",
+        ref: "ES-2",
+        name: "Aroma Sin Umbral",
+        category: "ESENCIA",
+        unitType: "GRAM",
+        quantity: 50,
+        minStock: 0,
+        updatedAt: null,
+      },
+      {
+        itemId: "pdv-exact-low",
+        ref: "ES-3",
+        name: "Aroma Borde Exacto",
+        category: "ESENCIA",
+        unitType: "GRAM",
+        quantity: 250,
+        minStock: 250,
+        updatedAt: null,
+      },
+      {
+        itemId: "pdv-zero",
+        ref: "BOT-1",
+        name: "Botella 100 ml",
+        category: "ENVASE",
+        unitType: "UNIT",
+        quantity: 0,
+        minStock: 5,
+        updatedAt: null,
+      },
+    ];
+
+    expect(
+      filterBranchStock(branchStock, {
+        category: "ALL",
+        search: "",
+        stockFilter: "ALERTS",
+      }).map((i) => i.itemId),
+    ).toEqual(["pdv-exact-low", "pdv-zero"]);
+
+    expect(
+      filterBranchStock(branchStock, {
+        category: "ALL",
+        search: "",
+        stockFilter: "LOW_STOCK",
+      }).map((i) => i.itemId),
+    ).toEqual(["pdv-exact-low"]);
+
+    expect(
+      filterBranchStock(branchStock, {
+        category: "ALL",
+        search: "",
+        stockFilter: "OUT_OF_STOCK",
+      }).map((i) => i.itemId),
+    ).toEqual(["pdv-zero"]);
+
+    expect(
+      filterBranchStock(branchStock, {
+        category: "ALL",
+        search: "",
+        stockFilter: "IN_STOCK",
+      }).map((i) => i.itemId),
+    ).toEqual(["pdv-normal", "pdv-no-min", "pdv-exact-low"]);
+  });
 });

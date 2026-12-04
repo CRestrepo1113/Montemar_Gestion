@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
@@ -18,6 +20,7 @@ import { RoleGuard } from "@/components/auth/RoleGuard";
 import { BodegaEntryModal } from "@/components/inventory/BodegaEntryModal";
 import { ExcelImportModal } from "@/components/inventory/ExcelImportModal";
 import { InventoryFormModal } from "@/components/inventory/InventoryFormModal";
+import { StockAlertBadge } from "@/components/inventory/StockAlertBadge";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -26,11 +29,17 @@ import {
   formatUnitCostUsd,
   getInventoryDisplayName,
   listEnvaseSubCategories,
+  parseInventoryStatusFilterParam,
+  parseInventoryStockFilterParam,
   type AdminInventoryRecord,
   type InventoryCategoryFilter,
   type InventoryStatusFilter,
   type InventoryStockFilter,
 } from "@/lib/inventory/inventory-helpers";
+import {
+  classifyStockAlert,
+  summarizeBodegaStockAlerts,
+} from "@/lib/inventory/stock-alerts";
 import { formatStorageQuantity } from "@/lib/inventory/units-and-money";
 import {
   listAdminInventory,
@@ -83,9 +92,10 @@ function getItemSecondaryMeta(item: InventoryItem): string {
   return parts.join(" · ");
 }
 
-export default function AdminInventarioPage() {
+function AdminInventarioContent() {
   const { profile } = useAuth();
   const actorUid = profile?.uid ?? "";
+  const searchParams = useSearchParams();
 
   const [records, setRecords] = useState<AdminInventoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -95,9 +105,12 @@ export default function AdminInventarioPage() {
   const [categoryFilter, setCategoryFilter] =
     useState<InventoryCategoryFilter>("ALL");
   const [subCategoryFilter, setSubCategoryFilter] = useState<string>("ALL");
-  const [statusFilter, setStatusFilter] =
-    useState<InventoryStatusFilter>("ALL");
-  const [stockFilter, setStockFilter] = useState<InventoryStockFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<InventoryStatusFilter>(() =>
+    parseInventoryStatusFilterParam(searchParams.get("status")),
+  );
+  const [stockFilter, setStockFilter] = useState<InventoryStockFilter>(() =>
+    parseInventoryStockFilterParam(searchParams.get("stock")),
+  );
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
@@ -161,6 +174,25 @@ export default function AdminInventarioPage() {
     [records],
   );
 
+  const bodegaAlerts = useMemo(
+    () => summarizeBodegaStockAlerts(records.map((r) => r.item)),
+    [records],
+  );
+
+  const isAlertsQuickActive =
+    stockFilter === "ALERTS" && statusFilter === "ACTIVE";
+
+  function handleToggleAlertsQuickFilter() {
+    if (isAlertsQuickActive) {
+      setStockFilter("ALL");
+      setStatusFilter("ALL");
+    } else {
+      setStockFilter("ALERTS");
+      setStatusFilter("ACTIVE");
+    }
+    setPage(1);
+  }
+
   const filteredRecords = useMemo(
     () =>
       filterAdminInventory(records, {
@@ -222,9 +254,8 @@ export default function AdminInventarioPage() {
   }
 
   return (
-    <RoleGuard allowedRoles={["admin"]}>
-      <AdminShell>
-        {/* Encabezado limpio (cero subtítulos redundantes — RN-10) */}
+    <>
+      {/* Encabezado limpio (cero subtítulos redundantes — RN-10) */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-semibold tracking-[-0.01em] text-text-primary sm:text-[28px]">
             Inventario
@@ -342,6 +373,31 @@ export default function AdminInventarioPage() {
               </select>
             )}
 
+            <button
+              type="button"
+              onClick={handleToggleAlertsQuickFilter}
+              aria-pressed={isAlertsQuickActive}
+              className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
+                isAlertsQuickActive
+                  ? "border-brand-primary bg-brand-primary text-white"
+                  : "border-border-subtle bg-surface text-text-primary hover:bg-surface-muted"
+              }`}
+            >
+              <AlertTriangle
+                className={`h-4 w-4 ${
+                  isAlertsQuickActive
+                    ? "text-brand-accent"
+                    : bodegaAlerts.alertsCount > 0
+                      ? "text-amber-700"
+                      : "text-text-secondary"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="tabular-nums">
+                Alertas ({bodegaAlerts.alertsCount})
+              </span>
+            </button>
+
             <select
               aria-label="Filtrar por stock"
               value={stockFilter}
@@ -352,8 +408,10 @@ export default function AdminInventarioPage() {
               className="min-h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
             >
               <option value="ALL">Todo stock</option>
-              <option value="IN_STOCK">Con existencias</option>
+              <option value="ALERTS">Stock bajo y sin stock</option>
+              <option value="LOW_STOCK">Solo stock bajo</option>
               <option value="OUT_OF_STOCK">Sin stock (0)</option>
+              <option value="IN_STOCK">Con existencias</option>
             </select>
 
             <select
@@ -480,6 +538,10 @@ export default function AdminInventarioPage() {
                   {paginatedRecords.map((record) => {
                     const { item, cost } = record;
                     const secondaryMeta = getItemSecondaryMeta(item);
+                    const alertStatus = classifyStockAlert(
+                      item.stockBodega,
+                      item.minStockBodega,
+                    );
                     return (
                       <tr key={item.id} className="hover:bg-surface-muted/35">
                         <td className="tabular-nums whitespace-nowrap px-4 py-3.5 text-xs font-medium text-text-secondary">
@@ -498,8 +560,35 @@ export default function AdminInventarioPage() {
                         <td className="whitespace-nowrap px-4 py-3.5 text-xs text-text-secondary">
                           {INVENTORY_CATEGORY_LABELS[item.category]}
                         </td>
-                        <td className="tabular-nums whitespace-nowrap px-4 py-3.5 text-right font-medium text-text-primary">
-                          {formatStorageQuantity(item.stockBodega, item.unitType)}
+                        <td className="tabular-nums whitespace-nowrap px-4 py-3.5 text-right">
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <div className="inline-flex items-center gap-2">
+                              {item.active && (
+                                <StockAlertBadge status={alertStatus} />
+                              )}
+                              <span
+                                className={`font-medium ${
+                                  item.active && alertStatus === "SIN_STOCK"
+                                    ? "text-rose-700"
+                                    : "text-text-primary"
+                                }`}
+                              >
+                                {formatStorageQuantity(
+                                  item.stockBodega,
+                                  item.unitType,
+                                )}
+                              </span>
+                            </div>
+                            {item.minStockBodega > 0 && (
+                              <span className="text-xs text-text-secondary">
+                                Mín.{" "}
+                                {formatStorageQuantity(
+                                  item.minStockBodega,
+                                  item.unitType,
+                                )}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="tabular-nums whitespace-nowrap px-4 py-3.5 text-right font-medium text-text-primary">
                           {formatUnitCostUsd(cost?.precio1Usd, item.unitType)}
@@ -556,6 +645,10 @@ export default function AdminInventarioPage() {
               {paginatedRecords.map((record) => {
                 const { item, cost } = record;
                 const secondaryMeta = getItemSecondaryMeta(item);
+                const alertStatus = classifyStockAlert(
+                  item.stockBodega,
+                  item.minStockBodega,
+                );
                 return (
                   <article
                     key={item.id}
@@ -578,16 +671,39 @@ export default function AdminInventarioPage() {
                       <ItemStatusBadge active={item.active} />
                     </div>
 
-                    <div className="tabular-nums mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-sm">
-                      <div>
-                        <span className="text-xs text-text-secondary">
-                          Stock:{" "}
-                        </span>
-                        <span className="font-semibold text-text-primary">
-                          {formatStorageQuantity(item.stockBodega, item.unitType)}
-                        </span>
+                    <div className="tabular-nums mt-3 flex items-start justify-between gap-2 border-t border-border-subtle pt-3 text-sm">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-text-secondary">
+                            Stock:
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              item.active && alertStatus === "SIN_STOCK"
+                                ? "text-rose-700"
+                                : "text-text-primary"
+                            }`}
+                          >
+                            {formatStorageQuantity(
+                              item.stockBodega,
+                              item.unitType,
+                            )}
+                          </span>
+                          {item.active && (
+                            <StockAlertBadge status={alertStatus} />
+                          )}
+                        </div>
+                        {item.minStockBodega > 0 && (
+                          <p className="text-xs text-text-secondary">
+                            Mín.{" "}
+                            {formatStorageQuantity(
+                              item.minStockBodega,
+                              item.unitType,
+                            )}
+                          </p>
+                        )}
                       </div>
-                      <div className="font-semibold text-text-primary">
+                      <div className="shrink-0 font-semibold text-text-primary">
                         {formatUnitCostUsd(cost?.precio1Usd, item.unitType)}
                       </div>
                     </div>
@@ -687,6 +803,25 @@ export default function AdminInventarioPage() {
             onCommitted={loadData}
           />
         )}
+    </>
+  );
+}
+
+export default function AdminInventarioPage() {
+  return (
+    <RoleGuard allowedRoles={["admin"]}>
+      <AdminShell>
+        <Suspense
+          fallback={
+            <div className="space-y-3" aria-busy="true">
+              <div className="h-10 w-48 animate-pulse rounded-lg bg-surface-muted" />
+              <div className="h-14 animate-pulse rounded-lg bg-surface-muted" />
+              <div className="h-14 animate-pulse rounded-lg bg-surface-muted" />
+            </div>
+          }
+        >
+          <AdminInventarioContent />
+        </Suspense>
       </AdminShell>
     </RoleGuard>
   );

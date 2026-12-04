@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { RoleGuard } from "@/components/auth/RoleGuard";
 import { PdvShell, type PdvTab } from "@/components/layout/PdvShell";
+import { BranchMinStockModal } from "@/components/pdv/BranchMinStockModal";
 import { BranchMovementModal } from "@/components/pdv/BranchMovementModal";
 import { BranchMovementsModal } from "@/components/pdv/BranchMovementsModal";
 import { PdvInventoryView } from "@/components/pdv/PdvInventoryView";
@@ -16,6 +17,7 @@ import {
   listBranchStock,
   type ConfirmShipmentReceiptResult,
   type RecordBranchAdjustmentResult,
+  type UpdateBranchMinStockResult,
 } from "@/services/invoices.service";
 import type { InventoryItem } from "@/types/inventory";
 import type {
@@ -53,6 +55,9 @@ export default function PdvPage() {
     mode: "OUTFLOW",
   });
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [minStockItem, setMinStockItem] = useState<BranchStockItem | null>(
+    null,
+  );
 
   const loadBranchData = useCallback(async () => {
     if (!branchId) {
@@ -154,6 +159,11 @@ export default function PdvPage() {
     setMovementModalState({ open: true, stockItem: item, mode });
   }
 
+  function handleOpenMinStock(item: BranchStockItem) {
+    setBanner(null);
+    setMinStockItem(item);
+  }
+
   function handleOpenInitialCount() {
     setBanner(null);
     setMovementModalState({
@@ -181,6 +191,19 @@ export default function PdvPage() {
       mode === "OUTFLOW"
         ? `Salida registrada para ${itemName}.`
         : `Conteo actualizado para ${itemName}.`,
+    );
+    await loadBranchData();
+  }
+
+  async function handleMinStockUpdated(
+    result: UpdateBranchMinStockResult,
+    itemName: string,
+  ) {
+    setMinStockItem(null);
+    setBanner(
+      result.newMinStock === 0
+        ? `Alerta de stock mínimo desactivada para ${itemName}.`
+        : `Stock mínimo actualizado para ${itemName}.`,
     );
     await loadBranchData();
   }
@@ -271,6 +294,7 @@ export default function PdvPage() {
                 stockItems={stockItems}
                 movementsCount={movements.length}
                 onOpenMovement={handleOpenMovement}
+                onOpenMinStock={handleOpenMinStock}
                 onOpenInitialCount={handleOpenInitialCount}
                 onOpenHistory={() => setHistoryModalOpen(true)}
               />
@@ -296,6 +320,17 @@ export default function PdvPage() {
               })
             }
             onRecorded={handleMovementRecorded}
+          />
+        )}
+
+        {/* Modal de umbral mínimo de stock en PDV */}
+        {minStockItem && branchId && (
+          <BranchMinStockModal
+            key={minStockItem.itemId}
+            branchId={branchId}
+            stockItem={minStockItem}
+            onClose={() => setMinStockItem(null)}
+            onUpdated={handleMinStockUpdated}
           />
         )}
 

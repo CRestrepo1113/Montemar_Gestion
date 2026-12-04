@@ -8,6 +8,8 @@ import {
   formatUnitCostUsd,
   getInventoryDisplayName,
   listEnvaseSubCategories,
+  parseInventoryStatusFilterParam,
+  parseInventoryStockFilterParam,
   type AdminInventoryRecord,
 } from "@/lib/inventory/inventory-helpers";
 import type { ResolvedExcelImportEntry } from "@/types/inventory";
@@ -172,6 +174,91 @@ describe("Helpers de módulo Admin de Inventario Bodega (T2.3)", () => {
       "2006666",
       "LZ-698-100ML",
     ]);
+  });
+
+  it("filtra por alertas de stock bajo (ALERTS, LOW_STOCK, OUT_OF_STOCK) respetando umbral y borde exacto (T5.1)", () => {
+    const alertRecords: AdminInventoryRecord[] = [
+      makeRecord({
+        id: "r-ok",
+        ref: "ES-OK",
+        category: "ESENCIA",
+        stockBodega: 1500,
+        minStockBodega: 500,
+        active: true,
+      }),
+      makeRecord({
+        id: "r-exact",
+        ref: "ES-EXACT",
+        category: "ESENCIA",
+        stockBodega: 500,
+        minStockBodega: 500, // borde exacto -> STOCK_BAJO
+        active: true,
+      }),
+      makeRecord({
+        id: "r-disabled",
+        ref: "ENV-NO-MIN",
+        category: "ENVASE",
+        stockBodega: 2,
+        minStockBodega: 0, // umbral 0 desactivado -> NORMAL
+        active: true,
+      }),
+      makeRecord({
+        id: "r-zero",
+        ref: "ORIG-ZERO",
+        category: "ORIGINAL",
+        stockBodega: 0,
+        minStockBodega: 5, // SIN_STOCK
+        active: true,
+      }),
+      makeRecord({
+        id: "r-inactive-zero",
+        ref: "REP-INACT",
+        category: "REPLICA",
+        stockBodega: 0,
+        minStockBodega: 0,
+        active: false,
+      }),
+    ];
+
+    // Solo alertas activas (igual al filtro rápido de /admin/inventario)
+    const activeAlerts = filterAdminInventory(alertRecords, {
+      search: "",
+      category: "ALL",
+      subCategory: "ALL",
+      status: "ACTIVE",
+      stock: "ALERTS",
+    });
+    expect(activeAlerts.map((r) => r.item.ref)).toEqual([
+      "ES-EXACT",
+      "ORIG-ZERO",
+    ]);
+
+    // Solo stock bajo (> 0 y <= minStockBodega)
+    const onlyLow = filterAdminInventory(alertRecords, {
+      search: "",
+      category: "ALL",
+      subCategory: "ALL",
+      status: "ALL",
+      stock: "LOW_STOCK",
+    });
+    expect(onlyLow.map((r) => r.item.ref)).toEqual(["ES-EXACT"]);
+
+    // Solo sin stock
+    const onlyOut = filterAdminInventory(alertRecords, {
+      search: "",
+      category: "ALL",
+      subCategory: "ALL",
+      status: "ACTIVE",
+      stock: "OUT_OF_STOCK",
+    });
+    expect(onlyOut.map((r) => r.item.ref)).toEqual(["ORIG-ZERO"]);
+
+    // Parseo seguro de query params URL
+    expect(parseInventoryStockFilterParam("ALERTS")).toBe("ALERTS");
+    expect(parseInventoryStockFilterParam("LOW_STOCK")).toBe("LOW_STOCK");
+    expect(parseInventoryStockFilterParam("INVALID")).toBe("ALL");
+    expect(parseInventoryStatusFilterParam("ACTIVE")).toBe("ACTIVE");
+    expect(parseInventoryStatusFilterParam(null)).toBe("ALL");
   });
 
   it("particiona 663 entradas en lotes seguros <= 450 operaciones Firestore cada uno", () => {

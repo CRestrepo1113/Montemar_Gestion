@@ -1,3 +1,7 @@
+import {
+  classifyStockAlert,
+  isStockAlertActive,
+} from "@/lib/inventory/stock-alerts";
 import { roundUnitCostUsd } from "@/lib/inventory/units-and-money";
 import type {
   InventoryCategory,
@@ -14,7 +18,38 @@ export interface AdminInventoryRecord {
 
 export type InventoryCategoryFilter = "ALL" | InventoryCategory;
 export type InventoryStatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
-export type InventoryStockFilter = "ALL" | "IN_STOCK" | "OUT_OF_STOCK";
+export type InventoryStockFilter =
+  | "ALL"
+  | "ALERTS"
+  | "LOW_STOCK"
+  | "OUT_OF_STOCK"
+  | "IN_STOCK";
+
+export function parseInventoryStockFilterParam(
+  raw: string | null,
+): InventoryStockFilter {
+  switch (raw) {
+    case "ALERTS":
+    case "LOW_STOCK":
+    case "OUT_OF_STOCK":
+    case "IN_STOCK":
+      return raw;
+    default:
+      return "ALL";
+  }
+}
+
+export function parseInventoryStatusFilterParam(
+  raw: string | null,
+): InventoryStatusFilter {
+  switch (raw) {
+    case "ACTIVE":
+    case "INACTIVE":
+      return raw;
+    default:
+      return "ALL";
+  }
+}
 
 export interface InventoryFilterOptions {
   search: string;
@@ -134,11 +169,23 @@ export function filterAdminInventory(
       return false;
     }
 
-    if (filters.stock === "IN_STOCK" && item.stockBodega <= 0) {
-      return false;
-    }
-    if (filters.stock === "OUT_OF_STOCK" && item.stockBodega > 0) {
-      return false;
+    if (filters.stock !== "ALL") {
+      const alertStatus = classifyStockAlert(
+        item.stockBodega,
+        item.minStockBodega,
+      );
+      if (filters.stock === "ALERTS" && !isStockAlertActive(alertStatus)) {
+        return false;
+      }
+      if (filters.stock === "LOW_STOCK" && alertStatus !== "STOCK_BAJO") {
+        return false;
+      }
+      if (filters.stock === "OUT_OF_STOCK" && alertStatus !== "SIN_STOCK") {
+        return false;
+      }
+      if (filters.stock === "IN_STOCK" && item.stockBodega <= 0) {
+        return false;
+      }
     }
 
     if (normalizedQuery.length > 0) {

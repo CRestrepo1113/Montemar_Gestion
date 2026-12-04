@@ -12,11 +12,13 @@ import {
   Store,
 } from "lucide-react";
 import { RoleGuard } from "@/components/auth/RoleGuard";
+import { StockAlertBadge } from "@/components/inventory/StockAlertBadge";
 import { CancelInvoiceModal } from "@/components/invoices/CancelInvoiceModal";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
 import { InvoiceStatusBadge } from "@/components/invoices/InvoiceStatusBadge";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { useAuth } from "@/contexts/AuthContext";
+import { summarizeBodegaStockAlerts } from "@/lib/inventory/stock-alerts";
 import {
   formatStorageQuantity,
   formatUsd,
@@ -29,9 +31,13 @@ import {
 } from "@/lib/invoices/financial-summary";
 import { formatInvoiceDate } from "@/lib/invoices/invoice-ui-helpers";
 import { listBranches } from "@/services/branches.service";
+import { listOperationalInventoryItems } from "@/services/inventory.service";
 import { listAdminInvoices } from "@/services/invoices.service";
 import type { Branch } from "@/types/branch";
-import { INVENTORY_CATEGORY_LABELS } from "@/types/inventory";
+import {
+  INVENTORY_CATEGORY_LABELS,
+  type InventoryItem,
+} from "@/types/inventory";
 import type { AdminInvoiceRecord } from "@/types/invoice";
 
 const DATE_PRESETS: ReadonlyArray<{
@@ -59,6 +65,7 @@ export default function AdminDashboardPage() {
 
   const [records, setRecords] = useState<AdminInvoiceRecord[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,12 +89,15 @@ export default function AdminDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedInvoices, loadedBranches] = await Promise.all([
-        listAdminInvoices(),
-        listBranches(),
-      ]);
+      const [loadedInvoices, loadedBranches, loadedInventory] =
+        await Promise.all([
+          listAdminInvoices(),
+          listBranches(),
+          listOperationalInventoryItems(),
+        ]);
       setRecords(loadedInvoices);
       setBranches(loadedBranches);
+      setInventoryItems(loadedInventory);
     } catch (err) {
       setError(
         err instanceof Error
@@ -101,11 +111,16 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listAdminInvoices(), listBranches()])
-      .then(([loadedInvoices, loadedBranches]) => {
+    Promise.all([
+      listAdminInvoices(),
+      listBranches(),
+      listOperationalInventoryItems(),
+    ])
+      .then(([loadedInvoices, loadedBranches, loadedInventory]) => {
         if (cancelled) return;
         setRecords(loadedInvoices);
         setBranches(loadedBranches);
+        setInventoryItems(loadedInventory);
         setError(null);
       })
       .catch((err: unknown) => {
@@ -168,6 +183,11 @@ export default function AdminDashboardPage() {
   const topProducts = useMemo(
     () => report.topProducts.slice(0, 8),
     [report.topProducts],
+  );
+
+  const bodegaAlerts = useMemo(
+    () => summarizeBodegaStockAlerts(inventoryItems),
+    [inventoryItems],
   );
 
   return (
@@ -446,6 +466,54 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
             </section>
+
+            {/* Indicador sobrio de alertas de stock en Bodega (superficie neutra — RN-10) */}
+            {inventoryItems.length > 0 && (
+              <section
+                aria-label="Estado de stock en Bodega"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface px-5 py-3.5"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-medium uppercase tracking-[0.08em] text-text-secondary">
+                    Stock Bodega
+                  </span>
+                  {bodegaAlerts.alertsCount === 0 ? (
+                    <StockAlertBadge status="NORMAL" showNormal />
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      {bodegaAlerts.stockBajoCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-text-primary">
+                          <StockAlertBadge status="STOCK_BAJO" />
+                          <span>{bodegaAlerts.stockBajoCount}</span>
+                        </span>
+                      )}
+                      {bodegaAlerts.sinStockCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-text-primary">
+                          <StockAlertBadge status="SIN_STOCK" />
+                          <span>{bodegaAlerts.sinStockCount}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <Link
+                  href={
+                    bodegaAlerts.alertsCount > 0
+                      ? "/admin/inventario?stock=ALERTS&status=ACTIVE"
+                      : "/admin/inventario"
+                  }
+                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-brand-primary hover:underline"
+                >
+                  <span>
+                    {bodegaAlerts.alertsCount > 0
+                      ? "Revisar inventario"
+                      : "Ver inventario"}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </section>
+            )}
 
             {/* Estado Vacío del período */}
             {report.totals.invoicesCount === 0 ? (
