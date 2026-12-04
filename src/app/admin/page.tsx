@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BarChart3,
   Eye,
+  FileSpreadsheet,
   Plus,
   RefreshCw,
   Store,
@@ -18,6 +19,7 @@ import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
 import { InvoiceStatusBadge } from "@/components/invoices/InvoiceStatusBadge";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { useAuth } from "@/contexts/AuthContext";
+import { downloadFinancialSummaryExcel } from "@/lib/exports/financial-summary-excel";
 import { summarizeBodegaStockAlerts } from "@/lib/inventory/stock-alerts";
 import {
   formatStorageQuantity,
@@ -68,6 +70,8 @@ export default function AdminDashboardPage() {
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Filtros de período y PDV
   const [preset, setPreset] = useState<DateRangePreset>("ALL");
@@ -190,6 +194,42 @@ export default function AdminDashboardPage() {
     [inventoryItems],
   );
 
+  const selectedBranchLabel = useMemo(() => {
+    if (branchFilter === "ALL") return "Todos los PDV";
+    const found = branches.find((b) => b.id === branchFilter);
+    return found ? found.name : "PDV seleccionado";
+  }, [branchFilter, branches]);
+
+  const canExportExcel =
+    !loading &&
+    !error &&
+    !exportingExcel &&
+    !report.isInvalidDateRange &&
+    report.totals.invoicesCount > 0;
+
+  async function handleExportExcel() {
+    if (!canExportExcel) return;
+    setExportingExcel(true);
+    setExportError(null);
+    try {
+      await downloadFinancialSummaryExcel({
+        report,
+        fromDate,
+        toDate,
+        branchLabel: selectedBranchLabel,
+        statusScope,
+      });
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "No fue posible exportar el resumen a Excel.",
+      );
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
   return (
     <RoleGuard allowedRoles={["admin"]}>
       <AdminShell>
@@ -200,6 +240,21 @@ export default function AdminDashboardPage() {
           </h1>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={!canExportExcel}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <FileSpreadsheet
+                className="h-4 w-4 text-brand-accent-text"
+                aria-hidden="true"
+              />
+              <span>
+                {exportingExcel ? "Exportando..." : "Exportar Excel"}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={loadData}
@@ -354,6 +409,16 @@ export default function AdminDashboardPage() {
               </select>
             </div>
           </div>
+
+          {exportError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{exportError}</span>
+            </div>
+          )}
 
           {report.isInvalidDateRange && (
             <div
