@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  FileDown,
   Image as ImageIcon,
   Pencil,
   QrCode,
@@ -24,7 +25,9 @@ import { CatalogItemModal } from "@/components/catalog/CatalogItemModal";
 import { CatalogQrModal } from "@/components/catalog/CatalogQrModal";
 import { CatalogSettingsModal } from "@/components/catalog/CatalogSettingsModal";
 import { AdminShell } from "@/components/layout/AdminShell";
+import { CatalogPdfModal } from "@/components/public-catalog/CatalogPdfModal";
 import {
+  buildCatalogPublicPayload,
   countCatalogByCategory,
   filterAdminCatalogRecords,
   formatPublicPriceUsd,
@@ -41,6 +44,7 @@ import type {
   CatalogMediaFilter,
   CatalogOlfactoryFilter,
   CatalogPublicationFilter,
+  CatalogPublicItem,
   PublicBrandSettings,
 } from "@/types/catalog";
 import {
@@ -119,6 +123,7 @@ export default function AdminCatalogoPage() {
     useState<AdminCatalogRecord | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -170,6 +175,28 @@ export default function AdminCatalogoPage() {
   );
 
   const summary = useMemo(() => summarizeAdminCatalog(records), [records]);
+
+  const publishedCatalogItems = useMemo<CatalogPublicItem[]>(() => {
+    return records
+      .filter((record) => record.isPublished)
+      .map((record) => {
+        if (record.catalog) {
+          return record.catalog;
+        }
+        return {
+          id: record.item.id,
+          ...buildCatalogPublicPayload(record.item, {
+            displayName: record.displayName,
+            imageUrl: record.imageUrl,
+            publicPriceUsd: record.publicPriceUsd,
+            showPublicPrice: record.showPublicPrice,
+            isPublished: record.isPublished,
+            sortOrder: record.sortOrder,
+          }),
+          updatedAt: record.item.updatedAt,
+        };
+      });
+  }, [records]);
 
   const filteredRecords = useMemo(
     () =>
@@ -242,6 +269,18 @@ export default function AdminCatalogoPage() {
           </h1>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPdfModalOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-4 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted"
+            >
+              <FileDown
+                className="h-4 w-4 text-brand-accent-text"
+                aria-hidden="true"
+              />
+              <span>Descargar PDF</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setSettingsModalOpen(true)}
@@ -784,6 +823,17 @@ export default function AdminCatalogoPage() {
             settings={settings}
             onClose={() => setQrModalOpen(false)}
             onOpenSettings={() => setSettingsModalOpen(true)}
+          />
+        )}
+
+        {pdfModalOpen && (
+          <CatalogPdfModal
+            items={publishedCatalogItems}
+            settings={settings}
+            activeSection={
+              categoryFilter === "ALL" ? undefined : categoryFilter
+            }
+            onClose={() => setPdfModalOpen(false)}
           />
         )}
       </AdminShell>

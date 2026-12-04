@@ -257,6 +257,7 @@ describe("T4.3 â€” Enlaces de WhatsApp y ausencia de accesos Admin/Login en CatÃ
       "ProductCatalogCard.tsx",
       "EssenceEditorialList.tsx",
       "ProductDetailModal.tsx",
+      "CatalogPdfModal.tsx",
     ];
 
     for (const file of files) {
