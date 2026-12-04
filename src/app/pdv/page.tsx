@@ -7,9 +7,11 @@ import { PdvShell, type PdvTab } from "@/components/layout/PdvShell";
 import { BranchMinStockModal } from "@/components/pdv/BranchMinStockModal";
 import { BranchMovementModal } from "@/components/pdv/BranchMovementModal";
 import { BranchMovementsModal } from "@/components/pdv/BranchMovementsModal";
+import { BranchReturnModal } from "@/components/pdv/BranchReturnModal";
 import { PdvInventoryView } from "@/components/pdv/PdvInventoryView";
 import { PdvShipmentsView } from "@/components/pdv/PdvShipmentsView";
 import { useAuth } from "@/contexts/AuthContext";
+import { formatReturnCode } from "@/lib/returns/return-domain";
 import { listOperationalInventoryItems } from "@/services/inventory.service";
 import {
   listBranchMovements,
@@ -19,6 +21,10 @@ import {
   type RecordBranchAdjustmentResult,
   type UpdateBranchMinStockResult,
 } from "@/services/invoices.service";
+import {
+  listBranchReturns,
+  type CancelBranchReturnResult,
+} from "@/services/returns.service";
 import type { InventoryItem } from "@/types/inventory";
 import type {
   BranchAdjustmentMode,
@@ -26,6 +32,7 @@ import type {
   BranchShipment,
   BranchStockItem,
 } from "@/types/invoice";
+import type { BranchReturn } from "@/types/return";
 
 export default function PdvPage() {
   const { profile } = useAuth();
@@ -34,6 +41,7 @@ export default function PdvPage() {
 
   const [activeTab, setActiveTab] = useState<PdvTab>("envios");
   const [shipments, setShipments] = useState<BranchShipment[]>([]);
+  const [returns, setReturns] = useState<BranchReturn[]>([]);
   const [stockItems, setStockItems] = useState<BranchStockItem[]>([]);
   const [movements, setMovements] = useState<BranchMovement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +66,7 @@ export default function PdvPage() {
   const [minStockItem, setMinStockItem] = useState<BranchStockItem | null>(
     null,
   );
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
 
   const loadBranchData = useCallback(async () => {
     if (!branchId) {
@@ -68,14 +77,15 @@ export default function PdvPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedShipments, loadedStock, loadedMovements] = await Promise.all(
-        [
+      const [loadedShipments, loadedReturns, loadedStock, loadedMovements] =
+        await Promise.all([
           listBranchShipments(branchId),
+          listBranchReturns(branchId),
           listBranchStock(branchId),
           listBranchMovements(branchId, 40),
-        ],
-      );
+        ]);
       setShipments(loadedShipments);
+      setReturns(loadedReturns);
       setStockItems(loadedStock);
       setMovements(loadedMovements);
     } catch (err) {
@@ -97,12 +107,14 @@ export default function PdvPage() {
     let cancelled = false;
     Promise.all([
       listBranchShipments(branchId),
+      listBranchReturns(branchId),
       listBranchStock(branchId),
       listBranchMovements(branchId, 40),
     ])
-      .then(([loadedShipments, loadedStock, loadedMovements]) => {
+      .then(([loadedShipments, loadedReturns, loadedStock, loadedMovements]) => {
         if (cancelled) return;
         setShipments(loadedShipments);
+        setReturns(loadedReturns);
         setStockItems(loadedStock);
         setMovements(loadedMovements);
         setError(null);
@@ -208,6 +220,26 @@ export default function PdvPage() {
     await loadBranchData();
   }
 
+  async function handleReturnCreated(created: BranchReturn) {
+    setReturnModalOpen(false);
+    setBanner(
+      `Devolución ${formatReturnCode(created.id)} enviada a Bodega.`,
+    );
+    await loadBranchData();
+  }
+
+  async function handleReturnCancelled(result: CancelBranchReturnResult) {
+    setBanner(
+      `Devolución ${formatReturnCode(result.branchReturn.id)} cancelada y reintegrada a tu stock.`,
+    );
+    await loadBranchData();
+  }
+
+  const canCreateReturn = useMemo(
+    () => stockItems.some((item) => item.quantity > 0),
+    [stockItems],
+  );
+
   return (
     <RoleGuard allowedRoles={["branch_manager"]}>
       <PdvShell
@@ -286,8 +318,15 @@ export default function PdvPage() {
             {activeTab === "envios" ? (
               <PdvShipmentsView
                 shipments={shipments}
+                returns={returns}
+                canCreateReturn={canCreateReturn}
                 actorUid={actorUid}
                 onShipmentConfirmed={handleShipmentConfirmed}
+                onOpenReturnModal={() => {
+                  setBanner(null);
+                  setReturnModalOpen(true);
+                }}
+                onReturnCancelled={handleReturnCancelled}
               />
             ) : (
               <PdvInventoryView
@@ -295,6 +334,10 @@ export default function PdvPage() {
                 movementsCount={movements.length}
                 onOpenMovement={handleOpenMovement}
                 onOpenMinStock={handleOpenMinStock}
+                onOpenReturnModal={() => {
+                  setBanner(null);
+                  setReturnModalOpen(true);
+                }}
                 onOpenInitialCount={handleOpenInitialCount}
                 onOpenHistory={() => setHistoryModalOpen(true)}
               />
@@ -331,6 +374,17 @@ export default function PdvPage() {
             stockItem={minStockItem}
             onClose={() => setMinStockItem(null)}
             onUpdated={handleMinStockUpdated}
+          />
+        )}
+
+        {/* Modal de devolución PDV → Bodega */}
+        {returnModalOpen && branchId && (
+          <BranchReturnModal
+            branchId={branchId}
+            actorUid={actorUid}
+            stockItems={stockItems}
+            onClose={() => setReturnModalOpen(false)}
+            onCreated={handleReturnCreated}
           />
         )}
 

@@ -135,6 +135,77 @@ service cloud.firestore {
         && !hasForbiddenFinancialFields(newData);
     }
 
+    function isValidBranchReturnCreate(data) {
+      return data.branchId is string
+        && data.branchId.size() > 0
+        && data.branchName is string
+        && data.items is list
+        && data.items.size() >= 1
+        && data.reason is string
+        && data.reason.size() >= 3
+        && data.createdByUid == request.auth.uid
+        && !hasForbiddenFinancialFields(data)
+        && (
+          (
+            (isAdmin() || isOwnBranch(data.branchId))
+            && data.status == 'ENVIADA'
+            && (!('receivedAt' in data) || data.receivedAt == null)
+            && (!('receivedByUid' in data) || data.receivedByUid == null)
+            && (!('cancelledAt' in data) || data.cancelledAt == null)
+            && (!('cancelledByUid' in data) || data.cancelledByUid == null)
+          )
+          || (
+            isAdmin()
+            && data.status == 'RECIBIDA'
+            && data.receivedByUid == request.auth.uid
+            && (!('receivedNotes' in data) || data.receivedNotes == null || data.receivedNotes is string)
+            && (!('cancelledAt' in data) || data.cancelledAt == null)
+            && (!('cancelledByUid' in data) || data.cancelledByUid == null)
+          )
+        );
+    }
+
+    function isValidBranchReturnReceive(newData, oldData) {
+      return isAdmin()
+        && oldData.status == 'ENVIADA'
+        && newData.status == 'RECIBIDA'
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status',
+          'receivedAt',
+          'receivedByUid',
+          'receivedNotes'
+        ])
+        && newData.receivedByUid == request.auth.uid
+        && (!('receivedNotes' in newData) || newData.receivedNotes == null || newData.receivedNotes is string)
+        && newData.branchId == oldData.branchId
+        && newData.items == oldData.items
+        && newData.reason == oldData.reason
+        && newData.createdByUid == oldData.createdByUid
+        && newData.createdAt == oldData.createdAt
+        && !hasForbiddenFinancialFields(newData);
+    }
+
+    function isValidBranchReturnCancel(newData, oldData) {
+      return (isAdmin() || isOwnBranch(oldData.branchId))
+        && oldData.status == 'ENVIADA'
+        && newData.status == 'ANULADA'
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status',
+          'cancelledAt',
+          'cancelledByUid',
+          'cancelReason'
+        ])
+        && newData.cancelledByUid == request.auth.uid
+        && newData.cancelReason is string
+        && newData.cancelReason.size() >= 5
+        && newData.branchId == oldData.branchId
+        && newData.items == oldData.items
+        && newData.reason == oldData.reason
+        && newData.createdByUid == oldData.createdByUid
+        && newData.createdAt == oldData.createdAt
+        && !hasForbiddenFinancialFields(newData);
+    }
+
     // =========================================================================
     // 1. Colecciones Públicas (Catálogo Digital sin login)
     // =========================================================================
@@ -217,6 +288,7 @@ service cloud.firestore {
             'OUTFLOW',
             'COUNT_ADJUST',
             'RETURN_OUT',
+            'RETURN_CANCEL_IN',
             'ANULACION_OUT'
           ]
           && !hasForbiddenFinancialFields(request.resource.data);
@@ -263,6 +335,15 @@ service cloud.firestore {
           )
         );
 
+      allow delete: if false;
+    }
+
+    match /branch_returns/{returnId} {
+      allow read: if isAdmin()
+        || (isBranchManager() && resource.data.branchId == userBranchId());
+      allow create: if isValidBranchReturnCreate(request.resource.data);
+      allow update: if isValidBranchReturnReceive(request.resource.data, resource.data)
+        || isValidBranchReturnCancel(request.resource.data, resource.data);
       allow delete: if false;
     }
 

@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { RoleGuard } from "@/components/auth/RoleGuard";
+import { AdminDirectReturnModal } from "@/components/invoices/AdminDirectReturnModal";
+import { AdminReturnsPanel } from "@/components/invoices/AdminReturnsPanel";
 import { CancelInvoiceModal } from "@/components/invoices/CancelInvoiceModal";
 import { InvoiceBuilder } from "@/components/invoices/InvoiceBuilder";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
@@ -29,6 +31,7 @@ import {
   formatInvoiceDate,
   type InvoiceStatusFilter,
 } from "@/lib/invoices/invoice-ui-helpers";
+import { formatReturnCode } from "@/lib/returns/return-domain";
 import { listBranches } from "@/services/branches.service";
 import { listAdminInventory } from "@/services/inventory.service";
 import {
@@ -37,8 +40,16 @@ import {
   type CancelInvoiceResult,
   type EmitInvoiceResult,
 } from "@/services/invoices.service";
+import {
+  listAdminBranchReturns,
+  type CancelBranchReturnResult,
+  type ConfirmBranchReturnReceiptResult,
+} from "@/services/returns.service";
 import type { Branch } from "@/types/branch";
 import type { AdminInvoiceRecord, Invoice } from "@/types/invoice";
+import type { BranchReturn } from "@/types/return";
+
+type InvoicesSectionTab = "despachos" | "devoluciones";
 
 const STATUS_SEGMENTS: ReadonlyArray<{
   key: InvoiceStatusFilter;
@@ -55,7 +66,10 @@ export default function AdminFacturasPage() {
   const { profile } = useAuth();
   const actorUid = profile?.uid ?? "";
 
+  const [sectionTab, setSectionTab] =
+    useState<InvoicesSectionTab>("despachos");
   const [records, setRecords] = useState<AdminInvoiceRecord[]>([]);
+  const [returns, setReturns] = useState<BranchReturn[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [inventoryRecords, setInventoryRecords] = useState<
     AdminInventoryRecord[]
@@ -72,6 +86,7 @@ export default function AdminFacturasPage() {
   // Modo de vista: historial vs. generador
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingDraft, setEditingDraft] = useState<Invoice | null>(null);
+  const [directReturnModalOpen, setDirectReturnModalOpen] = useState(false);
 
   // Modales operativos
   const [detailRecord, setDetailRecord] = useState<AdminInvoiceRecord | null>(
@@ -87,13 +102,15 @@ export default function AdminFacturasPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedInvoices, loadedBranches, loadedInventory] =
+      const [loadedInvoices, loadedReturns, loadedBranches, loadedInventory] =
         await Promise.all([
           listAdminInvoices(),
+          listAdminBranchReturns(),
           listBranches(),
           listAdminInventory(),
         ]);
       setRecords(loadedInvoices);
+      setReturns(loadedReturns);
       setBranches(loadedBranches);
       setInventoryRecords(loadedInventory);
     } catch (err) {
@@ -109,14 +126,22 @@ export default function AdminFacturasPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listAdminInvoices(), listBranches(), listAdminInventory()])
-      .then(([loadedInvoices, loadedBranches, loadedInventory]) => {
-        if (cancelled) return;
-        setRecords(loadedInvoices);
-        setBranches(loadedBranches);
-        setInventoryRecords(loadedInventory);
-        setError(null);
-      })
+    Promise.all([
+      listAdminInvoices(),
+      listAdminBranchReturns(),
+      listBranches(),
+      listAdminInventory(),
+    ])
+      .then(
+        ([loadedInvoices, loadedReturns, loadedBranches, loadedInventory]) => {
+          if (cancelled) return;
+          setRecords(loadedInvoices);
+          setReturns(loadedReturns);
+          setBranches(loadedBranches);
+          setInventoryRecords(loadedInventory);
+          setError(null);
+        },
+      )
       .catch((err: unknown) => {
         if (cancelled) return;
         setError(
@@ -205,6 +230,35 @@ export default function AdminFacturasPage() {
     await loadAll();
   }
 
+  async function handleDirectReturnRecorded(recorded: BranchReturn) {
+    setDirectReturnModalOpen(false);
+    setBanner(
+      `Devolución ${formatReturnCode(recorded.id)} desde ${recorded.branchName} ingresada a Bodega.`,
+    );
+    await loadAll();
+  }
+
+  async function handleReturnConfirmed(
+    result: ConfirmBranchReturnReceiptResult,
+  ) {
+    setBanner(
+      `Devolución ${formatReturnCode(result.branchReturn.id)} ingresada a Bodega.`,
+    );
+    await loadAll();
+  }
+
+  async function handleReturnCancelled(result: CancelBranchReturnResult) {
+    setBanner(
+      `Devolución ${formatReturnCode(result.branchReturn.id)} anulada y reintegrada a ${result.branchReturn.branchName}.`,
+    );
+    await loadAll();
+  }
+
+  const pendingReturnsCount = useMemo(
+    () => returns.filter((ret) => ret.status === "ENVIADA").length,
+    [returns],
+  );
+
   async function handleDeleteDraftFromList(invoiceId: string) {
     setDeletingId(invoiceId);
     setError(null);
@@ -266,14 +320,67 @@ export default function AdminFacturasPage() {
                   <span>Actualizar</span>
                 </button>
 
+                {sectionTab === "despachos" ? (
+                  <button
+                    type="button"
+                    onClick={openNewInvoice}
+                    disabled={loading}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary-hover disabled:opacity-50"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Nueva factura</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBanner(null);
+                      setDirectReturnModalOpen(true);
+                    }}
+                    disabled={loading}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary-hover disabled:opacity-50"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Nueva devolución</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Selector principal: Despachos vs Devoluciones PDV → Bodega */}
+            <div className="mt-6">
+              <div
+                role="tablist"
+                aria-label="Secciones de despachos y devoluciones"
+                className="inline-flex rounded-lg bg-surface-muted p-1"
+              >
                 <button
                   type="button"
-                  onClick={openNewInvoice}
-                  disabled={loading}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary-hover disabled:opacity-50"
+                  role="tab"
+                  aria-selected={sectionTab === "despachos"}
+                  onClick={() => setSectionTab("despachos")}
+                  className={`min-h-11 whitespace-nowrap rounded-md px-4 text-sm font-medium transition-colors ${
+                    sectionTab === "despachos"
+                      ? "bg-surface text-text-primary shadow-xs"
+                      : "text-text-secondary hover:text-text-primary"
+                  }`}
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Nueva factura</span>
+                  Despachos ({records.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sectionTab === "devoluciones"}
+                  onClick={() => setSectionTab("devoluciones")}
+                  className={`min-h-11 whitespace-nowrap rounded-md px-4 text-sm font-medium transition-colors ${
+                    sectionTab === "devoluciones"
+                      ? "bg-surface text-text-primary shadow-xs"
+                      : "text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  {pendingReturnsCount > 0
+                    ? `Devoluciones (${pendingReturnsCount} pend.)`
+                    : `Devoluciones (${returns.length})`}
                 </button>
               </div>
             </div>
@@ -302,6 +409,55 @@ export default function AdminFacturasPage() {
               </div>
             )}
 
+            {sectionTab === "devoluciones" ? (
+              <div className="mt-6">
+                {error && !loading && (
+                  <div
+                    role="alert"
+                    className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-surface px-5 py-4 text-sm text-rose-700"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <AlertCircle
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{error}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadAll}
+                      className="min-h-10 rounded-lg border border-border-subtle bg-surface px-3.5 text-xs font-medium text-text-primary hover:bg-surface-muted"
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                )}
+
+                {loading ? (
+                  <div className="space-y-3 rounded-lg border border-border-subtle bg-surface p-5">
+                    {Array.from({ length: 4 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="h-14 animate-pulse rounded-md bg-surface-muted"
+                      />
+                    ))}
+                  </div>
+                ) : !error ? (
+                  <AdminReturnsPanel
+                    returns={returns}
+                    branches={branches}
+                    actorUid={actorUid}
+                    onOpenNewReturn={() => {
+                      setBanner(null);
+                      setDirectReturnModalOpen(true);
+                    }}
+                    onReturnConfirmed={handleReturnConfirmed}
+                    onReturnCancelled={handleReturnCancelled}
+                  />
+                ) : null}
+              </div>
+            ) : (
+              <>
             {/* Segmented Control con contadores integrados */}
             <div className="mt-6 overflow-x-auto pb-1">
               <div
@@ -723,7 +879,19 @@ export default function AdminFacturasPage() {
                 </div>
               </section>
             )}
+              </>
+            )}
           </div>
+        )}
+
+        {/* Modal de devolución directa PDV → Bodega */}
+        {directReturnModalOpen && (
+          <AdminDirectReturnModal
+            branches={branches}
+            actorUid={actorUid}
+            onClose={() => setDirectReturnModalOpen(false)}
+            onRecorded={handleDirectReturnRecorded}
+          />
         )}
 
         {/* Modal de detalle unificado */}

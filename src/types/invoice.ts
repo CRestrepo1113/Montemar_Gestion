@@ -20,6 +20,7 @@ export const BRANCH_MOVEMENT_TYPES = [
   "OUTFLOW",
   "COUNT_ADJUST",
   "RETURN_OUT",
+  "RETURN_CANCEL_IN",
   "ANULACION_OUT",
 ] as const;
 export type BranchMovementType = (typeof BRANCH_MOVEMENT_TYPES)[number];
@@ -48,6 +49,7 @@ export const BRANCH_MOVEMENT_TYPE_LABELS: Record<BranchMovementType, string> = {
   OUTFLOW: "Salida",
   COUNT_ADJUST: "Conteo físico",
   RETURN_OUT: "Devolución",
+  RETURN_CANCEL_IN: "Devolución cancelada",
   ANULACION_OUT: "Anulación",
 };
 
