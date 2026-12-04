@@ -405,7 +405,7 @@ function AdminInventarioContent() {
                 setStockFilter(e.target.value as InventoryStockFilter);
                 setPage(1);
               }}
-              className="min-h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
+              className="h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
             >
               <option value="ALL">Todo stock</option>
               <option value="ALERTS">Stock bajo y sin stock</option>
@@ -421,7 +421,7 @@ function AdminInventarioContent() {
                 setStatusFilter(e.target.value as InventoryStatusFilter);
                 setPage(1);
               }}
-              className="min-h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
+              className="h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
             >
               <option value="ALL">Todos los estados</option>
               <option value="ACTIVE">Activos</option>

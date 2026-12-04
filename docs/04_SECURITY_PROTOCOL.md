@@ -79,17 +79,19 @@ Dado que el despliegue inicial utiliza **Cloudinary Free** sin servidor backend 
   * `X-Frame-Options: DENY`
   * `Referrer-Policy: strict-origin-when-cross-origin`
   * `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-  * `Content-Security-Policy` restringiendo `img-src` a `'self'`, `data:`, `blob:` y `https://res.cloudinary.com`.
+  * `Content-Security-Policy` restringiendo `img-src` a `'self'`, `data:`, `blob:` y `https://res.cloudinary.com`, `connect-src` a Firebase + `https://api.cloudinary.com` + `https://res.cloudinary.com` (requerido para incrustar fotos WebP en el Catálogo PDF), `object-src 'none'` y `frame-ancestors 'none'`.
 
 ---
 
 ## 6. Checklist de Auditoría Pre-Staging (Gate 5)
 
-* [ ] Ninguna regla abierta (`allow read, write: if true`) en `firestore.rules`.
-* [ ] Suite `@firebase/rules-unit-testing` en verde demostrando `PERMISSION_DENIED` cuando `branch_manager` o `public` intentan leer `inventory_costs`, `invoices`, `bodega_movements`, `counters` u otra sucursal, o cuando intentan auto-promoverse a `admin`.
-* [ ] Verificado que el payload de red del panel PDV y del catálogo público contiene **cero** referencias a `precio1Usd`, `unitPriceUsd` o `totalUsd`.
-* [ ] Sin credenciales hardcodeadas ni archivos `.env` rastreados por Git (`git ls-files | findstr .env`).
-* [ ] Preset de Cloudinary verificado con restricciones de carpeta, formato (`webp`/`png`), peso (`<= 1 MB`) y `overwrite: false`.
-* [ ] `npm audit` sin vulnerabilidades Críticas ni Altas sin mitigar; ausencia total de `xlsx@0.18.5`.
-* [ ] Pruebas unitarias confirman sanitización de fórmulas (`=CMD|...`, `+1+1`, `@SUM`) en exportaciones `.xlsx`.
-* [ ] Cabeceras de seguridad activas en `firebase.json` y verificadas en Staging.
+*Última auditoría ejecutada: 2026-12-03 — Veredicto de código: **APTO para despliegue a Staging** (pendiente únicamente creación/asociación del proyecto aislado `montemar-staging` y verificación de cabeceras/preset en Staging en vivo).*
+
+* [x] Ninguna regla abierta (`allow read, write: if true`) en `firestore.rules` (solo lectura pública en `settings_public`).
+* [x] Suite `@firebase/rules-unit-testing` en verde (`3` suites / `31` pruebas en Emulador) demostrando `PERMISSION_DENIED` cuando `branch_manager` o `public` intentan leer `inventory_costs`, `invoices`, `bodega_movements`, `counters`, `branch_returns` u otra sucursal, o cuando intentan auto-promoverse a `admin`.
+* [x] Verificado en código y en E2E visual (`QA-09`) que el panel PDV y el catálogo público contienen **cero** referencias a `precio1Usd`, `unitPriceUsd`, `totalUsd` o símbolos monetarios internos.
+* [x] Sin credenciales hardcodeadas ni archivos `.env` secretos rastreados por Git (`git ls-files` contiene únicamente `.env.example`; `0` hallazgos de `dangerouslySetInnerHTML`/`eval`/`CLOUDINARY_API_SECRET`).
+* [ ] Preset de Cloudinary verificado en consola de Cloudinary con restricciones de carpeta (`montemar/staging/` y `montemar/prod/`), formato (`webp`/`png`), peso (`<= 1 MB`) y `overwrite: false`. *(Verificación manual en consola externa antes de habilitar carga en Staging/Prod).*
+* [x] `npm audit --audit-level=high` sin vulnerabilidades Críticas ni Altas (`0` Críticas / `0` Altas; únicamente 2 moderadas transitivas en `uuid < 11.1.1` vía `exceljs`, no explotables en este uso); ausencia total de `xlsx@0.18.5`.
+* [x] Pruebas unitarias confirman sanitización de fórmulas (`=CMD|...`, `+1+1`, `-2`, `@SUM`, `\t`, `\r`) en exportaciones `.xlsx` de Factura Interna, Comprobante PDV y Resumen Financiero (`QA-06`, `T5.3`).
+* [ ] Cabeceras de seguridad activas en `firebase.json` *(CSP endurecida y verificada en archivo)* y verificadas por respuesta HTTP en vivo tras desplegar `montemar-staging`.

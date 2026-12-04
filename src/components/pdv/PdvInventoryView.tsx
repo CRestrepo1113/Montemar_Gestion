@@ -260,7 +260,7 @@ export function PdvInventoryView({
               onChange={(event) =>
                 setStockFilter(event.target.value as PdvStockAlertFilter)
               }
-              className="min-h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
+              className="h-11 rounded-lg border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
             >
               <option value="ALL">Todo stock</option>
               <option value="ALERTS">Stock bajo y sin stock</option>
@@ -339,12 +339,12 @@ export function PdvInventoryView({
                       <td className="px-4 py-3.5 text-text-secondary">
                         {INVENTORY_CATEGORY_LABELS[item.category]}
                       </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums">
                         <div className="inline-flex flex-col items-end gap-1">
                           <div className="inline-flex items-center gap-2">
                             <StockAlertBadge status={alertStatus} />
                             <span
-                              className={`font-semibold ${
+                              className={`whitespace-nowrap font-semibold ${
                                 alertStatus === "SIN_STOCK"
                                   ? "text-rose-700"
                                   : "text-text-primary"
@@ -357,7 +357,7 @@ export function PdvInventoryView({
                             </span>
                           </div>
                           {item.minStock > 0 && (
-                            <span className="text-xs text-text-secondary">
+                            <span className="whitespace-nowrap text-xs text-text-secondary">
                               Mín.{" "}
                               {formatStorageQuantity(
                                 item.minStock,
