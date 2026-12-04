@@ -21,6 +21,7 @@
 | `bodega_movements` | ❌ | **❌ DENEGADO** | Lectura + Creación | Bitácora inmutable de Bodega (sin borrado ni edición). |
 | `invoices` | ❌ | **❌ DENEGADO** | CRUD controlado | **Financiera crítica (precios unitarios, subtotales y totales USD).** Facturas `ANULADA` inmutables. |
 | `branch_shipments/{id}` | ❌ | Lectura solo si `branchId == X` · Update solo `ENVIADA → RECIBIDA` | CRUD controlado | **Sin campos monetarios.** En update de PDV, `items`, `branchId`, `consecutivo` y `sentAt` deben permanecer inalterados. |
+| `branch_returns/{id}` | ❌ | Lectura + Creación (`ENVIADA`) + Cancelación (`ENVIADA → ANULADA`) solo si `branchId == X` | Lectura + Creación (`ENVIADA`/`RECIBIDA`) + Confirmación (`ENVIADA → RECIBIDA`) + Cancelación (`ENVIADA → ANULADA`) | **Sin campos monetarios ni borrado (`delete: false`).** Solo `admin` puede confirmar ingreso a Bodega (`RECIBIDA`). `items`, `branchId`, `reason` y `createdByUid` son inmutables. |
 | `branches/{X}/stock` | ❌ | Lectura + Write solo en su `branchId == X` (validando `quantity >= 0`) | CRUD | Aislamiento total por sucursal; prohíbe cantidades negativas o `NaN`. |
 | `branches/{X}/movements` | ❌ | Lectura + Creación solo en su `branchId == X` | Lectura + Creación | Bitácora de auditoría append-only (no se permite borrar ni editar movimientos). |
 | `counters/invoices` | ❌ | **❌ DENEGADO** | Lectura + Update (`+1` monotónico) | Impide decrementar o reiniciar consecutivos `FAC-XXXX`. |

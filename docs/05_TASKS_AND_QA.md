@@ -40,7 +40,7 @@
 
 ### Hito 5 — Alcance SHOULD y Cierre Pre-Staging (Gate 5)
 * [x] `T5.1` *(SHOULD — `S1`)* Indicadores visuales limpios de stock bajo en Bodega y PDV.
-* [ ] `T5.2` *(SHOULD — `S2`)* Flujo trazable de devolución de mercancía (`PDV → Bodega`).
+* [x] `T5.2` *(SHOULD — `S2`)* Flujo trazable de devolución de mercancía (`PDV → Bodega`).
 * [ ] `T5.3` *(SHOULD — `S3`)* Exportación a Excel sanitizada del resumen financiero por sucursal y período.
 * [ ] `T5.4` Ejecutar auditoría completa de `docs/04_SECURITY_PROTOCOL.md` (Gate 5), pruebas E2E visuales en escritorio y móvil (`QA-09`) y despliegue a Staging (`montemar-staging`) para UAT.
 

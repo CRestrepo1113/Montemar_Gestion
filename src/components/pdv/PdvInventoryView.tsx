@@ -8,6 +8,7 @@ import {
   MinusCircle,
   Package,
   Plus,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   X,
@@ -32,6 +33,7 @@ interface PdvInventoryViewProps {
   movementsCount: number;
   onOpenMovement: (item: BranchStockItem, mode: BranchAdjustmentMode) => void;
   onOpenMinStock: (item: BranchStockItem) => void;
+  onOpenReturnModal: () => void;
   onOpenInitialCount: () => void;
   onOpenHistory: () => void;
 }
@@ -52,6 +54,7 @@ export function PdvInventoryView({
   movementsCount,
   onOpenMovement,
   onOpenMinStock,
+  onOpenReturnModal,
   onOpenInitialCount,
   onOpenHistory,
 }: PdvInventoryViewProps) {
@@ -128,6 +131,19 @@ export function PdvInventoryView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenReturnModal}
+            disabled={!stockItems.some((item) => item.quantity > 0)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <RotateCcw
+              className="h-4 w-4 text-brand-accent-text"
+              aria-hidden="true"
+            />
+            <span>Devolver</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenHistory}
