@@ -36,7 +36,7 @@
 * [x] `T4.1` Implementar `MediaStorageAdapter` (Cloudinary Free con preset restringido) y compresor en navegador PNG → WebP `800×800` con canal alfa preservado + pruebas de validación de formato/dimensiones (`QA-07`).
 * [x] `T4.2` Construir gestión del Catálogo en panel Admin (publicar/ocultar ítems, perfil olfativo —familia olfativa, descripción del aroma, notas de salida/corazón/fondo, intensidad y ocasión—, subida de fotos optimizadas, `Precio Público` independiente y oculto por defecto, configuración WhatsApp y **generador/descarga de Código QR** en alta resolución).
 * [x] `T4.3` Construir Catálogo Digital Público sin login ni accesos a Admin siguiendo `docs/03_DESIGN_SYSTEM.md` (4 secciones: `Perfumes Originales`, `Réplicas`, `Envases` por `ml`, `Esencias` por género; búsqueda instantánea, filtro por familia olfativa, ficha editorial de fragancia estilo `Ref_1.webp` con descripción y notas olfativas y botón discreto de WhatsApp; sin carrito).
-* [ ] `T4.4` Construir modal y generador de **Catálogo PDF descargable** elegante filtrable por sección (incluyendo familia olfativa/notas cuando existan) con control de progreso y peso `< 5 MB` (`QA-08`).
+* [x] `T4.4` Construir modal y generador de **Catálogo PDF descargable** elegante filtrable por sección (incluyendo familia olfativa/notas cuando existan) con control de progreso y peso `< 5 MB` (`QA-08`).
 
 ### Hito 5 — Alcance SHOULD y Cierre Pre-Staging (Gate 5)
 * [ ] `T5.1` *(SHOULD — `S1`)* Indicadores visuales limpios de stock bajo en Bodega y PDV.
@@ -57,7 +57,7 @@
 | `QA-05` | Recepción y Anulación (`RN-05`) | PDV confirma `Enviada → Recibida` (e intenta doble confirmación); Admin anula `Enviada` y `Recibida` | Recepción suma una sola vez; doble confirmación rechazada; anulación revierte stock y deja consecutivo inmutable | Emulador / Unit | `[x]` |
 | `QA-06` | Sanitización Excel (`RN-09`) | Nombre de producto o nota inicia con `=CMD\|'calc'`, `+1+1`, `-2`, `@SUM(A1)` | `sanitizeSpreadsheetCell` antepone `'` en todas las celdas de texto del `.xlsx` generado | Unit (Vitest) | `[x]` |
 | `QA-07` | Optimización Media (`RN-08`) | Carga de PNG sin fondo de `2400×2400` y archivo no imagen (`.exe`/`.svg`) | PNG se convierte a WebP `<= 800×800` preservando transparencia; archivos no permitidos se rechazan | Unit / Integración | `[x]` |
-| `QA-08` | Catálogo PDF y QR (`M7`, `M8`) | Exportación PDF de una sola sección vs. catálogo completo + generación de QR | PDF respeta filtro, mantiene diseño editorial y pesa `< 5 MB`; QR resuelve a URL pública del catálogo | Integración | `[ ]` |
+| `QA-08` | Catálogo PDF y QR (`M7`, `M8`) | Exportación PDF de una sola sección vs. catálogo completo + generación de QR | PDF respeta filtro, mantiene diseño editorial y pesa `< 5 MB`; QR resuelve a URL pública del catálogo | Integración | `[x]` |
 | `QA-09` | Flujo E2E Visual (`RN-10`) | Recorrido completo en escritorio (`1440px`) y móvil (`390px`) en Admin, PDV y Catálogo Público | Sin errores de consola ni red, cero subtextos innecesarios, fidelidad total a `03_DESIGN_SYSTEM.md` | E2E Visual | `[ ]` |
 
 ---

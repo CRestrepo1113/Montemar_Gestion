@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  FileDown,
   RefreshCw,
   Search,
   Sparkles,
   X,
 } from "lucide-react";
+import { CatalogPdfModal } from "@/components/public-catalog/CatalogPdfModal";
 import { EssenceEditorialList } from "@/components/public-catalog/EssenceEditorialList";
 import { ProductCatalogCard } from "@/components/public-catalog/ProductCatalogCard";
 import { ProductDetailModal } from "@/components/public-catalog/ProductDetailModal";
@@ -56,7 +56,7 @@ export function PublicCatalogView() {
   const [selectedItem, setSelectedItem] = useState<CatalogPublicItem | null>(
     null,
   );
-  const [pdfNoticeOpen, setPdfNoticeOpen] = useState(false);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -147,7 +147,7 @@ export function PublicCatalogView() {
     <div id="top" className="flex min-h-screen flex-col bg-canvas">
       <PublicCatalogHeader
         settings={settings}
-        onOpenPdfExport={() => setPdfNoticeOpen(true)}
+        onOpenPdfExport={() => setPdfModalOpen(true)}
         onScrollToTop={handleScrollToTop}
       />
 
@@ -397,40 +397,14 @@ export function PublicCatalogView() {
         />
       )}
 
-      {/* Diálogo temporal limpio para el botón PDF (se conecta al generador PDF real en T4.4) */}
-      {pdfNoticeOpen && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pdf-placeholder-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPdfNoticeOpen(false);
-          }}
-        >
-          <div className="w-full max-w-sm rounded-xl border border-border-subtle bg-surface p-6 text-center">
-            <FileDown
-              className="mx-auto h-7 w-7 text-brand-accent-text"
-              aria-hidden="true"
-            />
-            <h2
-              id="pdf-placeholder-title"
-              className="mt-3 font-display text-xl font-semibold text-text-primary"
-            >
-              Catálogo en PDF
-            </h2>
-            <p className="mt-2 text-sm text-text-secondary">
-              La descarga en PDF por sección estará disponible próximamente.
-            </p>
-            <button
-              type="button"
-              onClick={() => setPdfNoticeOpen(false)}
-              className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white hover:bg-brand-primary-hover"
-            >
-              Entendido
-            </button>
-          </div>
-        </div>
+      {/* Modal de exportación de Catálogo PDF filtrable por sección (T4.4) */}
+      {pdfModalOpen && (
+        <CatalogPdfModal
+          items={items}
+          settings={settings}
+          activeSection={section}
+          onClose={() => setPdfModalOpen(false)}
+        />
       )}
     </div>
   );
